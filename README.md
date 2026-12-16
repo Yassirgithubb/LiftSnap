@@ -16,6 +16,11 @@ This is version 0.1, the foundation. More features come later.
   empty (or prefilled from your last set on that machine) instead of guessed.
 - **History**: sessions by day, and per exercise every past set with your personal best
   highlighted. Swipe left on a set to edit or delete it.
+- **Coach**: pick your goal (build muscle, strength, muscular endurance, general fitness) and
+  experience when you first open the app. Log how many reps you had left after each set, and the
+  coach suggests the next weight, reps, effort and rest (with a timer), tracks your sets per muscle
+  this week, and plans your starting weight next session. Every suggestion shows the research
+  behind it: see [docs/EVIDENCE.md](docs/EVIDENCE.md).
 - **Settings**: your Anthropic API key (stored in the iOS Keychain, never in the code), the model
   used for recognition, and your default unit (kg or lb).
 
