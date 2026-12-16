@@ -1,0 +1,228 @@
+import UIKit
+
+/// Sends the photo to the Claude Messages API and asks for a strict JSON description
+/// of the machine, its primary muscle group and the selected weight.
+struct ClaudeRecognitionService: MachineRecognitionService {
+    var model: String = AppSettings.currentModel
+    var apiKeyProvider: () -> String? = { KeychainService.load(.anthropicAPIKey) }
+    var session: URLSession = .shared
+    var timeout: TimeInterval = 60
+
+    static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
+    static let apiVersion = "2026-10-21"
+
+    func analyze(image: UIImage) async throws -> RecognitionResult {
+        guard let apiKey = apiKeyProvider()?.trimmingCharacters(in: .whitespacesAndNewlines), !apiKey.isEmpty else {
+            throw RecognitionError.missingAPIKey
+        }
+        guard let jpeg = ImageProcessing.jpegData(for: image) else {
+            throw RecognitionError.imageEncodingFailed
+        }
+
+        var request = URLRequest(url: Self.endpoint, timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue(Self.apiVersion, forHTTPHeaderField: "anthropic-version")
+        if Self.supportsServerFallback(model) {
+            request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody(jpeg: jpeg))
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch let error as URLError where error.code == .timedOut {
+            throw RecognitionError.timeout
+        } catch let error as URLError where error.code == .notConnectedToInternet || error.code == .networkConnectionLost {
+            throw RecognitionError.offline
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw RecognitionError.network(error.localizedDescription)
+        }
+
+        guard let http = response as? HTTPURLResponse else {
+            throw RecognitionError.invalidResponse("no HTTP response")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw RecognitionError.http(status: http.statusCode, message: Self.apiErrorMessage(from: data))
+        }
+        return try Self.parseResponse(data)
+    }
+
+    // MARK: - Request
+
+    /// Opus and Sonnet can transparently retry a declined request on another model.
+    static func supportsServerFallback(_ model: String) -> Bool {
+        model.hasPrefix("claude-opus") || model.hasPrefix("claude-sonnet")
+    }
+
+    func requestBody(jpeg: Data) -> [String: Any] {
+        var body: [String: Any] = [
+            "model": model,
+            "max_tokens": 8000,
+            "system": Self.systemPrompt,
+            "output_config": [
+                "effort": "medium",
+                "format": [
+                    "type": "json_schema",
+                    "schema": Self.resultSchema,
+                ],
+            ],
+            "messages": [
+                [
+                    "role": "user",
+                    "content": [
+                        [
+                            "type": "image",
+                            "source": [
+                                "type": "base64",
+                                "media_type": "image/jpeg",
+                                "data": jpeg.base64EncodedString(),
+                            ],
+                        ],
+                        [
+                            "type": "text",
+                            "text": "Here is the photo of the machine I just used. Return the JSON.",
+                        ],
+                    ],
+                ],
+            ],
+        ]
+        if Self.supportsServerFallback(model) {
+            body["fallbacks"] = "default"
+        }
+        return body
+    }
+
+    static let systemPrompt = """
+    You are the vision engine of a gym logging app. The user photographs a strength-training \
+    machine (or a loaded bar or plate-loaded machine) right after doing a set. Look at the photo \
+    and fill in the JSON fields:
+
+    machine_name: the common name of the exercise or machine, in Title Case, e.g. "Chest Press", \
+    "Lat Pulldown", "Leg Press", "Seated Cable Row", "Leg Extension", "Pec Deck". Use the name \
+    printed on the machine's placard if one is visible. Do not include the brand.
+
+    muscle_group: the primary muscle group the machine trains. One of: chest, back, shoulders, \
+    biceps, triceps, legs, glutes, core, other.
+
+    weight: the load currently selected, as a number.
+    - Weight stack: find the selector pin and read the number on the plate the pin is in. Stack \
+    numbers are usually cumulative, so that number is the weight. If a small add-on weight is \
+    clearly engaged, add it.
+    - Plate-loaded machine or barbell: read each plate's printed value and add up every plate \
+    loaded. If only one side is visible on a two-sided machine, double it and lower \
+    weight_confidence. Do not add the bar or sled unless a total is displayed.
+    - Digital display: read the displayed value.
+    - If the pin, plates or display aren't visible or legible, weight must be null. Never guess \
+    or estimate a weight.
+
+    unit: "kg" or "lb", as printed on the stack, plates or display. null if no unit is visible.
+
+    machine_confidence and weight_confidence: from 0 to 1, how sure you are of each. Use a value \
+    below 0.7 when anything is blurry, partly hidden or ambiguous. Use 0 for weight_confidence \
+    when weight is null.
+
+    notes: one short sentence saying what you read, e.g. "Pin in the 9th plate, labelled 45 kg."
+
+    If the photo doesn't show gym equipment, use machine_name "Unknown", muscle_group "other", \
+    weight null and both confidences 0.
+    """
+
+    static let resultSchema: [String: Any] = [
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["machine_name", "muscle_group", "weight", "unit", "machine_confidence", "weight_confidence", "notes"],
+        "properties": [
+            "machine_name": ["type": "string"],
+            "muscle_group": [
+                "type": "string",
+                "enum": MuscleGroup.allCases.map(\.rawValue),
+            ],
+            "weight": ["anyOf": [["type": "number"], ["type": "null"]]],
+            "unit": ["anyOf": [["type": "string", "enum": ["kg", "lb"]], ["type": "null"]]],
+            "machine_confidence": ["type": "number"],
+            "weight_confidence": ["type": "number"],
+            "notes": ["type": "string"],
+        ],
+    ]
+
+    // MARK: - Response
+
+    static func apiErrorMessage(from data: Data) -> String {
+        if let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let error = root["error"] as? [String: Any],
+           let message = error["message"] as? String {
+            return message
+        }
+        return String(data: data.prefix(300), encoding: .utf8) ?? "unknown error"
+    }
+
+    static func parseResponse(_ data: Data) throws -> RecognitionResult {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw RecognitionError.invalidResponse("not JSON")
+        }
+        switch root["stop_reason"] as? String {
+        case "refusal": throw RecognitionError.refused
+        case "max_tokens": throw RecognitionError.invalidResponse("answer was cut off")
+        default: break
+        }
+        let blocks = root["content"] as? [[String: Any]] ?? []
+        let text = blocks
+            .filter { $0["type"] as? String == "text" }
+            .compactMap { $0["text"] as? String }
+            .joined()
+        return try parseResultJSON(text)
+    }
+
+    private struct Payload: Decodable {
+        var machineName: String?
+        var muscleGroup: String?
+        var weight: Double?
+        var unit: String?
+        var machineConfidence: Double?
+        var weightConfidence: Double?
+        var notes: String?
+
+        enum CodingKeys: String, CodingKey {
+            case machineName = "machine_name"
+            case muscleGroup = "muscle_group"
+            case weight, unit, notes
+            case machineConfidence = "machine_confidence"
+            case weightConfidence = "weight_confidence"
+        }
+    }
+
+    /// Tolerant parser: accepts the JSON object even if wrapped in prose or code fences.
+    static func parseResultJSON(_ text: String) throws -> RecognitionResult {
+        guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end else {
+            throw RecognitionError.invalidResponse("no JSON object in reply")
+        }
+        let json = String(text[start...end])
+        let payload: Payload
+        do {
+            payload = try JSONDecoder().decode(Payload.self, from: Data(json.utf8))
+        } catch {
+            throw RecognitionError.invalidResponse("malformed JSON")
+        }
+
+        func clamp(_ value: Double?) -> Double { min(max(value ?? 0, 0), 1) }
+
+        var weight = payload.weight
+        if let w = weight, !(w > 0 && w < 2000) { weight = nil }
+
+        let name = payload.machineName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return RecognitionResult(
+            machineName: (name?.isEmpty == false ? name! : "Unknown"),
+            muscleGroup: MuscleGroup(lenient: payload.muscleGroup),
+            weight: weight,
+            unit: payload.unit.flatMap { WeightUnit(rawValue: $0.lowercased()) },
+            machineConfidence: clamp(payload.machineConfidence),
+            weightConfidence: weight == nil ? 0 : clamp(payload.weightConfidence),
+            notes: payload.notes ?? ""
+        )
+    }
+}

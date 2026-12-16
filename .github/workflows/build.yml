@@ -1,0 +1,23 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths: ["LiftSnap/**", "LiftSnap.xcodeproj/**", ".github/workflows/build.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for the iOS Simulator (no signing)
+        run: |
+          xcodebuild -version
+          xcodebuild build \
+            -project LiftSnap.xcodeproj \
+            -scheme LiftSnap \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO

@@ -1,0 +1,84 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @AppStorage(AppSettings.modelKey) private var model = AppSettings.defaultModel
+    @AppStorage(AppSettings.unitKey) private var defaultUnit: WeightUnit = .kg
+
+    @State private var apiKeyInput = ""
+    @State private var hasKey = false
+    @State private var message: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if hasKey {
+                        Label("API key saved on this device", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(.green)
+                    }
+                    SecureField(hasKey ? "Paste a new key to replace it" : "sk-ant-…", text: $apiKeyInput)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Save key", action: saveKey)
+                        .disabled(apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if hasKey {
+                        Button("Remove key", role: .destructive) {
+                            KeychainService.delete(.anthropicAPIKey)
+                            refresh()
+                            message = "Key removed."
+                        }
+                    }
+                } header: {
+                    Text("Anthropic API key")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let message { Text(message) }
+                        Text("Stored in the iOS Keychain on this device only, never in the code. Create a key at console.anthropic.com under API Keys.")
+                    }
+                }
+
+                Section {
+                    Picker("Model", selection: $model) {
+                        ForEach(AppSettings.availableModels, id: \.id) { option in
+                            Text(option.label).tag(option.id)
+                        }
+                    }
+                } header: {
+                    Text("Recognition")
+                } footer: {
+                    Text("Each photo is one request. Opus reads weight stacks best; Sonnet and Haiku are faster and cheaper.")
+                }
+
+                Section("Units") {
+                    Picker("Default unit", selection: $defaultUnit) {
+                        ForEach(WeightUnit.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section("Privacy") {
+                    Text("Photos are sent to the Anthropic API only when you snap a set. Your sets and photos stay on this iPhone.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Settings")
+            .onAppear(perform: refresh)
+        }
+    }
+
+    private func saveKey() {
+        let key = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if KeychainService.save(key, for: .anthropicAPIKey) {
+            apiKeyInput = ""
+            message = "Key saved."
+        } else {
+            message = "Couldn't save the key to the Keychain."
+        }
+        refresh()
+    }
+
+    private func refresh() {
+        hasKey = KeychainService.load(.anthropicAPIKey) != nil
+    }
+}
