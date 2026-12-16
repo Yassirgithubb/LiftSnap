@@ -76,6 +76,21 @@ Done. Go to **Today → Snap a set**.
 > in and press Run in Xcode again to renew it (your data is kept). A paid Apple Developer account
 > ($99/year) removes the limit and allows TestFlight.
 
+### No Mac? Install from Windows
+
+1. On GitHub open **Actions → iPhone install file (.ipa)**, click the latest green run and
+   download **LiftSnap-ipa** (unzip it to get `LiftSnap.ipa`). To make a fresh one, click
+   **Run workflow**.
+2. On Windows install **iTunes** (from apple.com, not the Microsoft Store version if Sideloadly
+   asks) and **[Sideloadly](https://sideloadly.io)**.
+3. Plug in the iPhone, tap **Trust**, then in Sideloadly drag in `LiftSnap.ipa`, enter your Apple
+   ID and press **Start**.
+4. On the iPhone: **Settings → General → VPN & Device Management →** your Apple ID → **Trust**,
+   and turn on **Settings → Privacy & Security → Developer Mode** if asked (restart required).
+5. Open LiftSnap, add your API key in Settings.
+
+With a free Apple ID the app must be reinstalled every 7 days (your data is kept).
+
 ### Try it in the Simulator
 
 Pick any iPhone simulator and press Run. The simulator has no camera, so **Snap a set** opens
