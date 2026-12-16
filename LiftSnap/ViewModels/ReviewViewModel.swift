@@ -23,6 +23,9 @@ final class ReviewViewModel {
     var weight: Double = 0
     var unit: WeightUnit
     var reps: Int = 10
+    var rir: Int?
+    /// Coach's plan for this machine, from your history.
+    var plan: String?
     var machineConfidence: Double = 1
     var weightConfidence: Double = 1
     var notes = ""
@@ -32,6 +35,7 @@ final class ReviewViewModel {
     init(image: UIImage, service: (any MachineRecognitionService)? = nil) {
         self.image = image
         self.unit = AppSettings.defaultUnit
+        self.reps = AppSettings.prescription.targetReps
         self.service = service ?? ClaudeRecognitionService()
     }
 
@@ -67,6 +71,7 @@ final class ReviewViewModel {
 
         let known = Self.findExercise(named: machineName, in: context)
         let previous = known?.latestSet
+        plan = known.flatMap { CoachAdapter.plan(for: $0) }
         if let previousReps = previous?.reps { reps = previousReps }
 
         if let readWeight = result.weight {
@@ -99,6 +104,7 @@ final class ReviewViewModel {
             weight: weight,
             unit: unit,
             reps: reps,
+            rir: rir,
             photo: ImageProcessing.jpegData(for: image),
             confidence: phase == .done ? min(machineConfidence, weightConfidence) : 1
         )

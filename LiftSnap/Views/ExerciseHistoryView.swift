@@ -6,6 +6,9 @@ struct ExerciseHistoryView: View {
     @Bindable var exercise: Exercise
     @State private var editing: SetRecord?
 
+    private var unitSymbol: String { exercise.latestSet?.unit.rawValue ?? AppSettings.defaultUnit.rawValue }
+    private var defaultStep: Double { (exercise.latestSet?.unit ?? AppSettings.defaultUnit).step }
+
     private var sortedSets: [SetRecord] {
         exercise.sets.sorted { $0.date > $1.date }
     }
@@ -17,6 +20,17 @@ struct ExerciseHistoryView: View {
                 Picker("Muscle group", selection: $exercise.muscleGroup) {
                     ForEach(MuscleGroup.allCases) { Text($0.displayName).tag($0) }
                 }
+                HStack {
+                    Text("Weight step on this machine")
+                    Spacer()
+                    TextField(String(defaultStep.weightString), value: $exercise.loadIncrement, format: .number)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 60)
+                    Text(unitSymbol).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text("The weight step is used to round suggestions, e.g. 5 kg on many weight stacks.")
             }
 
             if let best = exercise.bestSet {

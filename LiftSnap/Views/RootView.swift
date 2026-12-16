@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct RootView: View {
+    @AppStorage(AppSettings.onboardedKey) private var onboarded = false
+
     var body: some View {
         TabView {
             HomeView()
@@ -9,6 +11,9 @@ struct RootView: View {
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
+        }
+        .fullScreenCover(isPresented: Binding(get: { !onboarded }, set: { _ in })) {
+            OnboardingView()
         }
     }
 }

@@ -8,6 +8,9 @@ struct HomeView: View {
 
     @Query private var todaySets: [SetRecord]
     @Query private var lastSets: [SetRecord]
+    @Query private var weekSets: [SetRecord]
+    @AppStorage(AppSettings.goalKey) private var goal: TrainingGoal = .hypertrophy
+    @AppStorage(AppSettings.experienceKey) private var experience: ExperienceLevel = .beginner
 
     @State private var showCamera = false
     @State private var showLibrary = false
@@ -17,6 +20,7 @@ struct HomeView: View {
     @State private var capture: CapturedPhoto?
     @State private var hasAPIKey = true
     @State private var repeatCount = 0
+    @State private var editing: SetRecord?
 
     init() {
         let startOfDay = Calendar.current.startOfDay(for: .now)
@@ -25,6 +29,8 @@ struct HomeView: View {
         var last = FetchDescriptor<SetRecord>(sortBy: [SortDescriptor(\.date, order: .reverse)])
         last.fetchLimit = 1
         _lastSets = Query(last)
+        let weekStart = Calendar.current.date(byAdding: .day, value: -7, to: startOfDay) ?? startOfDay
+        _weekSets = Query(filter: #Predicate<SetRecord> { $0.date >= weekStart }, sort: \SetRecord.date)
     }
 
     private struct GroupSection: Identifiable {
@@ -43,6 +49,23 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let last = lastSets.first, Calendar.current.isDateInToday(last.date),
+                   let suggestion = CoachAdapter.suggestion(
+                       after: last, recentSets: weekSets,
+                       prescription: Prescription.make(goal: goal, experience: experience)) {
+                    Section {
+                        SuggestionCard(suggestion: suggestion, setDate: last.date) {
+                            editing = last
+                        }
+                    } header: {
+                        Text("Coach · \(last.exercise?.name ?? "last set") · \(goal.title)")
+                    }
+                } else if let last = lastSets.first, Calendar.current.isDateInToday(last.date), last.reps == nil {
+                    Section("Coach") {
+                        Button("Add reps to your last set to get a suggestion") { editing = last }
+                    }
+                }
+
                 Section {
                     actions
                 } footer: {
@@ -61,6 +84,8 @@ struct HomeView: View {
                     Section {
                         ForEach(section.sets) { set in
                             SetRow(set: set)
+                                .contentShape(Rectangle())
+                                .onTapGesture { editing = set }
                         }
                         .onDelete { offsets in
                             for index in offsets { context.delete(section.sets[index]) }
@@ -91,6 +116,9 @@ struct HomeView: View {
             }
             .sheet(item: $capture) { photo in
                 ReviewView(image: photo.image)
+            }
+            .sheet(item: $editing) { set in
+                EditSetView(set: set)
             }
             .alert("Camera access is off", isPresented: $showCameraDenied) {
                 Button("Open Settings") {
@@ -173,7 +201,7 @@ struct HomeView: View {
 
     private func repeatLastSet() {
         guard let last = lastSets.first else { return }
-        let record = SetRecord(weight: last.weight, unit: last.unit, reps: last.reps, photo: nil, confidence: 1)
+        let record = SetRecord(weight: last.weight, unit: last.unit, reps: last.reps, rir: last.rir, photo: nil, confidence: 1)
         context.insert(record)
         record.exercise = last.exercise
         try? context.save()

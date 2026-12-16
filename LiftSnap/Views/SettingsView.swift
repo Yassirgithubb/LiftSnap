@@ -4,6 +4,9 @@ struct SettingsView: View {
     @AppStorage(AppSettings.modelKey) private var model = AppSettings.defaultModel
     @AppStorage(AppSettings.unitKey) private var defaultUnit: WeightUnit = .kg
 
+    @AppStorage(AppSettings.goalKey) private var goal: TrainingGoal = .hypertrophy
+    @AppStorage(AppSettings.experienceKey) private var experience: ExperienceLevel = .beginner
+
     @State private var apiKeyInput = ""
     @State private var hasKey = false
     @State private var message: String?
@@ -11,6 +14,19 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Goal", selection: $goal) {
+                        ForEach(TrainingGoal.allCases) { Text($0.title).tag($0) }
+                    }
+                    Picker("Experience", selection: $experience) {
+                        ForEach(ExperienceLevel.allCases) { Text($0.title).tag($0) }
+                    }
+                    PrescriptionSummary(prescription: Prescription.make(goal: goal, experience: experience))
+                    NavigationLink("The research behind the suggestions") { EvidenceView() }
+                } header: {
+                    Text("Training")
+                }
+
                 Section {
                     if hasKey {
                         Label("API key saved on this device", systemImage: "checkmark.seal.fill")

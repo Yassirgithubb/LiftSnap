@@ -9,17 +9,20 @@ final class SetRecord {
     var weight: Double
     var unitRaw: String
     var reps: Int?
+    /// Reps in reserve: how many more reps were possible at the end of the set. 5 = "5 or more".
+    var rir: Int?
     @Attribute(.externalStorage) var photo: Data?
     /// 0...1, how sure the recognition was. 1 for manual / repeated sets.
     var confidence: Double
 
     /// Set `exercise` after inserting the record into a context.
-    init(date: Date = .now, weight: Double, unit: WeightUnit, reps: Int?, photo: Data?, confidence: Double) {
+    init(date: Date = .now, weight: Double, unit: WeightUnit, reps: Int?, rir: Int? = nil, photo: Data?, confidence: Double) {
         self.id = UUID()
         self.date = date
         self.weight = weight
         self.unitRaw = unit.rawValue
         self.reps = reps
+        self.rir = rir
         self.photo = photo
         self.confidence = confidence
     }
@@ -36,6 +39,7 @@ final class SetRecord {
     var summary: String {
         var text = weightText
         if let reps { text += " × \(reps)" }
+        if let rir { text += " (\(rir == 5 ? "5+" : String(rir)) left)" }
         return text
     }
 }

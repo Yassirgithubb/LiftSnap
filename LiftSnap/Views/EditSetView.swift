@@ -50,6 +50,7 @@ struct EditSetView: View {
                     }
                     .pickerStyle(.segmented)
                     Stepper(set.reps.map { "Reps: \($0)" } ?? "Reps: not set", value: repsBinding, in: 0...100)
+                    RIRPicker(rir: $set.rir)
                 }
             }
             .navigationTitle("Edit set")

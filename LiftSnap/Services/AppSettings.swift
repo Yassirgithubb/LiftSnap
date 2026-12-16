@@ -3,6 +3,9 @@ import Foundation
 enum AppSettings {
     static let modelKey = "claudeModel"
     static let unitKey = "defaultUnit"
+    static let goalKey = "trainingGoal"
+    static let experienceKey = "experienceLevel"
+    static let onboardedKey = "hasCompletedOnboarding"
 
     static let defaultModel = "claude-opus-5-5"
 
@@ -18,5 +21,17 @@ enum AppSettings {
 
     static var defaultUnit: WeightUnit {
         WeightUnit(rawValue: UserDefaults.standard.string(forKey: unitKey) ?? "") ?? .kg
+    }
+
+    static var goal: TrainingGoal {
+        TrainingGoal(rawValue: UserDefaults.standard.string(forKey: goalKey) ?? "") ?? .hypertrophy
+    }
+
+    static var experience: ExperienceLevel {
+        ExperienceLevel(rawValue: UserDefaults.standard.string(forKey: experienceKey) ?? "") ?? .beginner
+    }
+
+    static var prescription: Prescription {
+        Prescription.make(goal: goal, experience: experience)
     }
 }

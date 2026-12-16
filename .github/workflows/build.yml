@@ -3,7 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
-    paths: ["LiftSnap/**", "LiftSnap.xcodeproj/**", ".github/workflows/build.yml"]
+    paths: ["LiftSnap/**", "LiftSnap.xcodeproj/**", "Tests/**", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 jobs:
@@ -12,6 +12,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Coaching engine checks
+        run: |
+          swiftc LiftSnap/Coaching/*.swift LiftSnap/Models/WeightUnit.swift Tests/CoachingTests/main.swift -o /tmp/coach
+          /tmp/coach
       - name: Build for the iOS Simulator (no signing)
         run: |
           xcodebuild -version

@@ -10,6 +10,8 @@ final class Exercise {
     /// The machine as recognised from the photo (often the same as `name`).
     var machineName: String
     var createdAt: Date
+    /// Smallest weight step on this machine (e.g. 5 kg). nil = default for the unit.
+    var loadIncrement: Double?
 
     @Relationship(deleteRule: .cascade, inverse: \SetRecord.exercise)
     var sets: [SetRecord] = []

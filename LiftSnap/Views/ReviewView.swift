@@ -40,7 +40,7 @@ struct ReviewView: View {
                 }
                 .disabled(model.phase == .analyzing)
 
-                Section("Set") {
+                Section {
                     HStack {
                         Text("Weight")
                         if model.isWeightLowConfidence { checkBadge }
@@ -61,8 +61,20 @@ struct ReviewView: View {
                     .pickerStyle(.segmented)
 
                     Stepper("Reps: \(model.reps)", value: $model.reps, in: 1...100)
+                    RIRPicker(rir: $model.rir)
+                } header: {
+                    Text("Set")
+                } footer: {
+                    Text("Reps left in the tank: how many more reps you could have done with good form. LiftSnap uses it to suggest your next weight.")
                 }
                 .disabled(model.phase == .analyzing)
+
+                if let plan = model.plan {
+                    Section("Coach") {
+                        Label(plan, systemImage: "lightbulb.fill")
+                            .font(.callout)
+                    }
+                }
 
                 if !model.notes.isEmpty {
                     Section("What Claude saw") {
