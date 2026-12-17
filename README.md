@@ -8,21 +8,26 @@ This is version 0.1, the foundation. More features come later.
 
 ## What's in it
 
-- **Today**: a big **Snap a set** button, today's sets grouped by muscle group, and **Same again**
-  to repeat your last set instantly without a photo (handy for consecutive sets on one machine).
-- **Review screen**: the photo plus editable fields prefilled by the recognition (machine, muscle
-  group, weight, unit, reps). Fields the model isn't sure about (confidence below 0.7) are
-  highlighted in **orange** so you double-check them. If the weight can't be read, it is left
-  empty (or prefilled from your last set on that machine) instead of guessed.
-- **History**: sessions by day, and per exercise every past set with your personal best
-  highlighted. Swipe left on a set to edit or delete it.
-- **Coach**: pick your goal (build muscle, strength, muscular endurance, general fitness) and
-  experience when you first open the app. Log how many reps you had left after each set, and the
-  coach suggests the next weight, reps, effort and rest (with a timer), tracks your sets per muscle
-  this week, and plans your starting weight next session. Every suggestion shows the research
-  behind it: see [docs/EVIDENCE.md](docs/EVIDENCE.md).
-- **Settings**: your Anthropic API key (stored in the iOS Keychain, never in the code), the model
-  used for recognition, and your default unit (kg or lb).
+- **Opens on the camera.** Tap the shutter to snap the machine, or hold it to record a short
+  clip (up to 5 s) when the weight is hard to catch in one shot; a few frames from the clip are
+  analysed. Your session, the coach's next step and a rest countdown float over the camera.
+- **Sessions.** A set continues your session if it's within 2 hours of the session's first set
+  (or within 30 minutes of your last set, so long workouts aren't split). Otherwise a new session
+  starts. Library photos use the time they were taken.
+- **Gym memory.** Every machine you log is remembered on the phone (Apple Vision feature prints).
+  Next time it's recognised instantly, without an API key, along with your setup notes (seat
+  height, pins) and last set. The API is then only needed to read the weight.
+- **Review screen.** Machine, muscle group, weight, unit, reps and reps left in the tank,
+  prefilled. Anything uncertain is highlighted in orange; the weight is never guessed.
+- **Coach.** Pick your goal (build muscle, strength, muscular endurance, general fitness) and
+  experience. After each set it suggests the next weight, reps, effort and rest, tracks weekly
+  sets per muscle, and plans your next session from your best set. It **learns you**: after a few
+  sets it measures how many reps you really get compared with the research average and tunes its
+  weight changes, and it flags plateaus (no progress in 3 sessions). Every suggestion shows its
+  evidence: see [docs/EVIDENCE.md](docs/EVIDENCE.md).
+- **History**: sessions, and per exercise every set with your best highlighted. Swipe to edit or
+  delete.
+- **Same again** repeats your last set with one tap.
 
 Recognition uses the Claude API (vision). Photos are resized to 1024 px and JPEG-compressed
 (quality 0.7) before upload. Everything else stays on the phone (SwiftData).
