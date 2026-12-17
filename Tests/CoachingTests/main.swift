@@ -67,5 +67,41 @@ check(SetCoach.startingWeight(from: CoachSet(weight: 50, unitSymbol: "kg", reps:
 check(SetCoach.startingWeight(from: CoachSet(weight: 50, unitSymbol: "kg", reps: 10, rir: 2), prescription: hyp, increment: 2.5) == 50,
       "mid range keeps the weight next session")
 
+// Sessions: within 2 h of start, or within 30 min of the last set.
+let t0 = Date(timeIntervalSince1970: 1_000_000)
+func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
+var groups = SessionGrouping.group([at(0), at(20), at(110), at(135), at(300)], date: { $0 })
+check(groups.count == 2 && groups[1].items.count == 4 && groups[0].items.count == 1,
+      "sessions split after a long break (got \(groups.map { $0.items.count }))")
+groups = SessionGrouping.group([at(0), at(130)], date: { $0 })
+check(groups.count == 2, "130 min after start with a 130 min gap is a new session")
+check(SessionGrouping.openSession([at(0), at(30)], date: { $0 }, now: at(60)) != nil, "session still open after 60 min")
+check(SessionGrouping.openSession([at(0), at(30)], date: { $0 }, now: at(200)) == nil, "session closed after 200 min")
+
+// Inverse curve.
+for reps in [1.0, 5, 10, 15, 25] {
+    let back = PersonalModel.repsToFailure(atPercent: SetCoach.percentOf1RM(repsToFailure: reps))
+    check(abs(back - reps) < 0.001, "inverse curve at \(reps) reps (got \(back))")
+}
+
+// Personal bias: someone who always gets 2 more reps than predicted at the same weight.
+func hs(_ m: Double, _ w: Double, _ r: Int, _ rir: Int) -> HistorySet { HistorySet(date: at(m), weight: w, reps: r, rir: rir) }
+let strong = [[hs(0, 50, 10, 2), hs(3, 50, 12, 2), hs(6, 50, 14, 2), hs(9, 50, 16, 2)]]
+let bias = PersonalModel.repBias(sessions: strong)
+check(bias.samples == 3 && abs(bias.bias - 2) < 0.01, "learns +2 reps bias (got \(bias))")
+check(PersonalModel.repBias(sessions: [[hs(0, 50, 10, 2), hs(3, 50, 9, 2)]]).bias == 0, "no bias with too few samples")
+
+// The bias makes the next weight heavier.
+let plain = SetCoach.suggest(after: CoachSet(weight: 50, unitSymbol: "kg", reps: 16, rir: 3), context: context(), prescription: hyp)
+var biased = context(); biased.repBias = 3; biased.biasSamples = 5
+let tuned = SetCoach.suggest(after: CoachSet(weight: 50, unitSymbol: "kg", reps: 16, rir: 3), context: biased, prescription: hyp)
+check(tuned.nextWeight >= plain.nextWeight && tuned.reasons.contains { $0.text.hasPrefix("Personalised") },
+      "positive bias suggests at least as heavy (\(plain.nextWeight) -> \(tuned.nextWeight))")
+
+// Plateau detection.
+check(PersonalModel.isPlateau(sessionBests: [100, 104, 105, 105, 104.5]), "flat for 3 sessions is a plateau")
+check(!PersonalModel.isPlateau(sessionBests: [100, 104, 105, 107, 108]), "still improving is not a plateau")
+check(!PersonalModel.isPlateau(sessionBests: [100, 100, 100]), "too few sessions is not a plateau")
+
 print(failures == 0 ? "\nAll coaching checks passed." : "\n\(failures) coaching check(s) failed.")
 exit(failures == 0 ? 0 : 1)

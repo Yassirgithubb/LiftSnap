@@ -21,6 +21,11 @@ struct CoachContext: Equatable {
     var muscleName: String
     /// Smallest weight change the machine allows (e.g. 5 kg on many stacks).
     var increment: Double
+    /// Learned from your history: extra (or fewer) reps you get vs the research curve.
+    var repBias: Double = 0
+    var biasSamples: Int = 0
+    /// Estimated max on this exercise hasn't improved for 3 sessions.
+    var plateau: Bool = false
 }
 
 struct CoachReason: Equatable, Identifiable {
@@ -79,9 +84,10 @@ enum SetCoach {
 
     /// Weight that should give `targetReps` with `targetRIR` reps left, given a set
     /// of `reps` with `rir` reps left at `weight`.
-    static func equivalentWeight(weight: Double, reps: Int, rir: Int, targetReps: Int, targetRIR: Int) -> Double {
+    /// `bias` is your personal offset from `PersonalModel.repBias`.
+    static func equivalentWeight(weight: Double, reps: Int, rir: Int, targetReps: Int, targetRIR: Int, bias: Double = 0) -> Double {
         let observed = percentOf1RM(repsToFailure: Double(reps + rir))
-        let desired = percentOf1RM(repsToFailure: Double(targetReps + targetRIR))
+        let desired = percentOf1RM(repsToFailure: max(1, Double(targetReps + targetRIR) - bias))
         return weight * desired / observed
     }
 
@@ -96,6 +102,7 @@ enum SetCoach {
         var reasons: [CoachReason] = []
         let increment = context.increment > 0 ? context.increment : 2.5
         let needsRIR = set.rir == nil
+        let personal = context.biasSamples >= PersonalModel.minimumSamples ? context.repBias : 0
         let rir = min(set.rir ?? p.targetRIR, 5)
 
         let repsInRange = p.repRange.contains(set.reps)
@@ -110,7 +117,7 @@ enum SetCoach {
                 sources: ["Nuzzo 2024", "ACSM 2026"]))
         } else {
             let raw = equivalentWeight(weight: set.weight, reps: set.reps, rir: rir,
-                                       targetReps: p.targetReps, targetRIR: p.targetRIR)
+                                       targetReps: p.targetReps, targetRIR: p.targetRIR, bias: personal)
             // Never jump more than +10 % or drop more than 15 % in one step.
             let capped = min(max(raw, set.weight * 0.85), set.weight * 1.10)
             next = round(capped, to: increment)
@@ -138,6 +145,21 @@ enum SetCoach {
                     evidence: .limited,
                     sources: ["Nuzzo 2024"]))
             }
+        }
+
+        if abs(personal) >= 0.5 {
+            let n = Int(abs(personal).rounded())
+            reasons.append(CoachReason(
+                text: "Personalised: across \(context.biasSamples) of your sets you usually get about \(n) \(personal > 0 ? "more" : "fewer") rep\(n == 1 ? "" : "s") on your next set than the research average predicts, so weight changes are tuned to you.",
+                evidence: .moderate,
+                sources: ["Your history", "Nuzzo 2024"]))
+        }
+
+        if context.plateau {
+            reasons.append(CoachReason(
+                text: "Plateau: your estimated max here hasn't improved in 3 sessions. Adding 1–2 weekly sets for this muscle is the best-supported fix; changing the rep range for a few weeks or a lighter week may also help.",
+                evidence: .moderate,
+                sources: ["Pelland 2024", "Your history"]))
         }
 
         if needsRIR {
@@ -266,6 +288,7 @@ enum SetCoach {
 
     private static func volumeNote(context c: CoachContext, prescription p: Prescription, reasons: inout [CoachReason]) -> String? {
         var notes: [String] = []
+        if c.plateau { notes.append("Plateau on this exercise: see Why") }
         if let weekly = p.weeklySetsPerMuscle {
             notes.append("\(c.muscleName) this week: \(c.setsOfMuscleThisWeek) of \(weekly)+ sets")
             reasons.append(CoachReason(

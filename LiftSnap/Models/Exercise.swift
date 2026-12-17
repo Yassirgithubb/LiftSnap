@@ -12,6 +12,10 @@ final class Exercise {
     var createdAt: Date
     /// Smallest weight step on this machine (e.g. 5 kg). nil = default for the unit.
     var loadIncrement: Double?
+    /// Seat height, pin positions… whatever you want to remember for this machine.
+    var setupNotes: String = ""
+    /// Archived Vision feature prints: what this machine looks like (gym memory).
+    @Attribute(.externalStorage) var featurePrintData: Data?
 
     @Relationship(deleteRule: .cascade, inverse: \SetRecord.exercise)
     var sets: [SetRecord] = []

@@ -11,11 +11,12 @@ struct ClaudeRecognitionService: MachineRecognitionService {
     static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     static let apiVersion = "2026-10-21"
 
-    func analyze(image: UIImage) async throws -> RecognitionResult {
+    func analyze(images: [UIImage], knownMachines: [String]) async throws -> RecognitionResult {
         guard let apiKey = apiKeyProvider()?.trimmingCharacters(in: .whitespacesAndNewlines), !apiKey.isEmpty else {
             throw RecognitionError.missingAPIKey
         }
-        guard let jpeg = ImageProcessing.jpegData(for: image) else {
+        let jpegs = images.prefix(4).compactMap { ImageProcessing.jpegData(for: $0) }
+        guard !jpegs.isEmpty else {
             throw RecognitionError.imageEncodingFailed
         }
 
@@ -27,7 +28,7 @@ struct ClaudeRecognitionService: MachineRecognitionService {
         if Self.supportsServerFallback(model) {
             request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         }
-        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody(jpeg: jpeg))
+        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody(jpegs: jpegs, knownMachines: knownMachines))
 
         let data: Data
         let response: URLResponse
@@ -59,7 +60,26 @@ struct ClaudeRecognitionService: MachineRecognitionService {
         model.hasPrefix("claude-opus") || model.hasPrefix("claude-sonnet")
     }
 
-    func requestBody(jpeg: Data) -> [String: Any] {
+    func requestBody(jpegs: [Data], knownMachines: [String] = []) -> [String: Any] {
+        var content: [[String: Any]] = jpegs.map { jpeg in
+            [
+                "type": "image",
+                "source": [
+                    "type": "base64",
+                    "media_type": "image/jpeg",
+                    "data": jpeg.base64EncodedString(),
+                ],
+            ]
+        }
+        var text = jpegs.count > 1
+            ? "These are \(jpegs.count) frames from a short video of the machine I just used. Use whichever frame shows the weight most clearly."
+            : "Here is the photo of the machine I just used."
+        let names = knownMachines.prefix(80)
+        if !names.isEmpty {
+            text += " Machines I've logged before: \(names.joined(separator: "; ")). If this is one of them, use exactly that name."
+        }
+        content.append(["type": "text", "text": text + " Return the JSON."])
+
         var body: [String: Any] = [
             "model": model,
             "max_tokens": 8000,
@@ -74,20 +94,7 @@ struct ClaudeRecognitionService: MachineRecognitionService {
             "messages": [
                 [
                     "role": "user",
-                    "content": [
-                        [
-                            "type": "image",
-                            "source": [
-                                "type": "base64",
-                                "media_type": "image/jpeg",
-                                "data": jpeg.base64EncodedString(),
-                            ],
-                        ],
-                        [
-                            "type": "text",
-                            "text": "Here is the photo of the machine I just used. Return the JSON.",
-                        ],
-                    ],
+                    "content": content,
                 ],
             ],
         ]
@@ -99,8 +106,9 @@ struct ClaudeRecognitionService: MachineRecognitionService {
 
     static let systemPrompt = """
     You are the vision engine of a gym logging app. The user photographs a strength-training \
-    machine (or a loaded bar or plate-loaded machine) right after doing a set. Look at the photo \
-    and fill in the JSON fields:
+    machine (or a loaded bar or plate-loaded machine) right after doing a set, or films a short \
+    clip of it, in which case you get a few frames. Look at the image(s) and fill in the JSON \
+    fields:
 
     machine_name: the common name of the exercise or machine, in Title Case, e.g. "Chest Press", \
     "Lat Pulldown", "Leg Press", "Seated Cable Row", "Leg Extension", "Pec Deck". Use the name \

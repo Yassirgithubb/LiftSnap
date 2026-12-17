@@ -17,7 +17,15 @@ struct RecognitionResult: Equatable {
 }
 
 protocol MachineRecognitionService {
-    func analyze(image: UIImage) async throws -> RecognitionResult
+    /// One photo, or a few frames from a short clip. `knownMachines` are names the user
+    /// has logged before, so the same machine keeps the same name.
+    func analyze(images: [UIImage], knownMachines: [String]) async throws -> RecognitionResult
+}
+
+extension MachineRecognitionService {
+    func analyze(image: UIImage) async throws -> RecognitionResult {
+        try await analyze(images: [image], knownMachines: [])
+    }
 }
 
 enum RecognitionError: LocalizedError {

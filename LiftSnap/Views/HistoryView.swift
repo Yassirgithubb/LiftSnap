@@ -15,16 +15,20 @@ struct HistoryView: View {
     @State private var mode: Mode = .sessions
     @State private var editing: SetRecord?
 
+    @Environment(\.dismiss) private var dismiss
+
     private struct DaySection: Identifiable {
         let day: Date
+        let end: Date
         let sets: [SetRecord]
         var id: Date { day }
     }
 
+    /// Gym sessions (not calendar days), newest first.
     private var days: [DaySection] {
-        let calendar = Calendar.current
-        let grouped = Dictionary(grouping: sets) { calendar.startOfDay(for: $0.date) }
-        return grouped.keys.sorted(by: >).map { DaySection(day: $0, sets: grouped[$0] ?? []) }
+        SessionGrouping.group(sets, date: \.date).map {
+            DaySection(day: $0.start, end: $0.end, sets: $0.items.reversed())
+        }
     }
 
     var body: some View {
@@ -49,6 +53,9 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("History")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
             .sheet(item: $editing) { set in
                 EditSetView(set: set)
             }
@@ -73,7 +80,7 @@ struct HistoryView: View {
                 }
             } header: {
                 HStack {
-                    Text(day.day, format: .dateTime.weekday(.wide).day().month(.wide))
+                    Text(day.day, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
                     Spacer()
                     Text(sessionSummary(day.sets))
                 }

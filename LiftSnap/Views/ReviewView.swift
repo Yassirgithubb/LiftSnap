@@ -6,27 +6,32 @@ struct ReviewView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model: ReviewViewModel
     @State private var saveError: String?
+    @State private var frameIndex = 0
 
-    init(image: UIImage) {
-        _model = State(initialValue: ReviewViewModel(image: image))
+    init(media: CapturedMedia) {
+        _model = State(initialValue: ReviewViewModel(media: media))
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Image(uiImage: model.image)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: 260)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    preview
                     status
+                    Label(model.sessionText, systemImage: "clock.arrow.circlepath")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("Exercise") {
                     HStack {
                         TextField("Machine, e.g. Chest Press", text: $model.machineName)
                             .textInputAutocapitalization(.words)
+                        if model.fromGymMemory {
+                            Image(systemName: "brain.head.profile")
+                                .foregroundStyle(Color.brand)
+                                .accessibilityLabel("From your gym memory")
+                        }
                         if model.isMachineLowConfidence { checkBadge }
                     }
                     .lowConfidence(model.isMachineLowConfidence)
@@ -37,6 +42,9 @@ struct ReviewView: View {
                         }
                     }
                     .lowConfidence(model.isMachineLowConfidence)
+
+                    TextField("Setup (seat 4, pin 2…)", text: $model.setupNotes, axis: .vertical)
+                        .font(.callout)
                 }
                 .disabled(model.phase == .analyzing)
 
@@ -48,7 +56,8 @@ struct ReviewView: View {
                         TextField("0", value: $model.weight, format: .number)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
-                            .frame(width: 70)
+                            .font(.title3.bold().monospacedDigit())
+                            .frame(width: 80)
                         Text(model.unit.rawValue).foregroundStyle(.secondary)
                         Stepper("Weight", value: $model.weight, in: 0...2000, step: model.unit.step)
                             .labelsHidden()
@@ -65,24 +74,26 @@ struct ReviewView: View {
                 } header: {
                     Text("Set")
                 } footer: {
-                    Text("Reps left in the tank: how many more reps you could have done with good form. LiftSnap uses it to suggest your next weight.")
+                    Text("Reps left in the tank: how many more reps you could have done with good form. The coach uses it to pick your next weight.")
                 }
                 .disabled(model.phase == .analyzing)
 
                 if let plan = model.plan {
                     Section("Coach") {
-                        Label(plan, systemImage: "lightbulb.fill")
+                        Label(plan, systemImage: "sparkles")
                             .font(.callout)
                     }
                 }
 
                 if !model.notes.isEmpty {
-                    Section("What Claude saw") {
+                    Section("What LiftSnap saw") {
                         Text(model.notes).font(.callout)
                     }
                 }
             }
-            .navigationTitle("Review set")
+            .scrollContentBackground(.hidden)
+            .background(Color.black)
+            .navigationTitle("Log set")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -90,7 +101,7 @@ struct ReviewView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
-                        .bold()
+                        .buttonStyle(BrandButtonStyle())
                         .disabled(!model.canSave)
                 }
             }
@@ -104,6 +115,36 @@ struct ReviewView: View {
         .interactiveDismissDisabled(model.phase == .analyzing)
     }
 
+    @ViewBuilder
+    private var preview: some View {
+        let images = model.media.images
+        ZStack(alignment: .topLeading) {
+            TabView(selection: $frameIndex) {
+                ForEach(images.indices, id: \.self) { index in
+                    Image(uiImage: images[index])
+                        .resizable()
+                        .scaledToFill()
+                        .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: images.count > 1 ? .automatic : .never))
+            .frame(height: 280)
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+
+            if model.media.isVideo {
+                Label("\(images.count) frames", systemImage: "video.fill")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(10)
+            }
+        }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .onAppear { frameIndex = images.count / 2 }
+    }
+
     private var checkBadge: some View {
         Image(systemName: "exclamationmark.circle.fill")
             .foregroundStyle(.orange)
@@ -115,8 +156,8 @@ struct ReviewView: View {
         switch model.phase {
         case .idle, .analyzing:
             HStack(spacing: 12) {
-                ProgressView()
-                Text("Reading the machine and the weight…")
+                ProgressView().tint(Color.brand)
+                Text(model.fromGymMemory ? "Found it in your gym memory, reading the weight…" : "Reading the machine and the weight…")
                     .foregroundStyle(.secondary)
             }
         case .done:
@@ -124,23 +165,24 @@ struct ReviewView: View {
                 Label("Double-check the fields in orange.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             } else {
-                Label("Recognised. Check the reps and save.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                Label("Recognised. Add your reps and save.", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Color.brand)
             }
         case .needsAPIKey:
-            Label("Add your Anthropic API key in Settings to recognise machines automatically. You can still fill in this set by hand.",
+            Label("New machine. Add an Anthropic API key in Settings to recognise new machines automatically, or fill it in by hand. Next time LiftSnap will remember it.",
                   systemImage: "key.fill")
                 .foregroundStyle(.secondary)
         case .failed(let message):
             VStack(alignment: .leading, spacing: 8) {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
-                Text("You can fill in the set by hand, or try again.")
+                Text("Fill in the set by hand, or try again.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button("Try again") {
                     Task { await model.analyze(context: context, force: true) }
                 }
+                .tint(Color.brand)
             }
         }
     }

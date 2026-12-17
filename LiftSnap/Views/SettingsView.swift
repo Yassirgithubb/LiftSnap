@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.goalKey) private var goal: TrainingGoal = .hypertrophy
     @AppStorage(AppSettings.experienceKey) private var experience: ExperienceLevel = .beginner
 
+    @Environment(\.dismiss) private var dismiss
     @State private var apiKeyInput = ""
     @State private var hasKey = false
     @State private var message: String?
@@ -49,7 +50,7 @@ struct SettingsView: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
                         if let message { Text(message) }
-                        Text("Stored in the iOS Keychain on this device only, never in the code. Create a key at console.anthropic.com under API Keys.")
+                        Text("Stored in the iOS Keychain on this device only, never in the code. Create a key at console.anthropic.com under API Keys. Machines you've already logged are recognised on the phone without a key.")
                     }
                 }
 
@@ -79,6 +80,9 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
             .onAppear(perform: refresh)
         }
     }

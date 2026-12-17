@@ -29,8 +29,15 @@ struct ExerciseHistoryView: View {
                         .frame(width: 60)
                     Text(unitSymbol).foregroundStyle(.secondary)
                 }
+                TextField("Setup (seat 4, pin 2…)", text: $exercise.setupNotes, axis: .vertical)
+                if exercise.featurePrintData != nil {
+                    Button("Forget what this machine looks like", role: .destructive) {
+                        exercise.featurePrintData = nil
+                        try? context.save()
+                    }
+                }
             } footer: {
-                Text("The weight step is used to round suggestions, e.g. 5 kg on many weight stacks.")
+                Text("The weight step is used to round suggestions, e.g. 5 kg on many weight stacks. Gym memory recognises this machine from your past photos, on the phone.")
             }
 
             if let best = exercise.bestSet {
