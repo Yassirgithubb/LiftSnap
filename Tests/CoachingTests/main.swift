@@ -104,13 +104,13 @@ check(!PersonalModel.isPlateau(sessionBests: [100, 104, 105, 107, 108]), "still 
 check(!PersonalModel.isPlateau(sessionBests: [100, 100, 100]), "too few sessions is not a plateau")
 
 // "Finish session" splits sessions even inside the 2-hour window.
-let t0 = Date(timeIntervalSince1970: 1_000_000)
-let times = [t0, t0.addingTimeInterval(600), t0.addingTimeInterval(1800), t0.addingTimeInterval(2400)]
+let f0 = Date(timeIntervalSince1970: 1_000_000)
+let times = [f0, f0.addingTimeInterval(600), f0.addingTimeInterval(1800), f0.addingTimeInterval(2400)]
 check(SessionGrouping.group(times, date: { $0 }, breaks: []).count == 1, "sets 40 min apart are one session")
-check(SessionGrouping.group(times, date: { $0 }, breaks: [t0.addingTimeInterval(900)]).count == 2,
+check(SessionGrouping.group(times, date: { $0 }, breaks: [f0.addingTimeInterval(900)]).count == 2,
       "a finish between sets starts a new session")
-check(SessionGrouping.openSession(times, date: { $0 }, now: t0.addingTimeInterval(2500),
-                                  breaks: [t0.addingTimeInterval(2450)]) == nil,
+check(SessionGrouping.openSession(times, date: { $0 }, now: f0.addingTimeInterval(2500),
+                                  breaks: [f0.addingTimeInterval(2450)]) == nil,
       "after finishing, no session is open")
 
 // Fractional volume shows halves.
