@@ -47,9 +47,17 @@ enum GymMemory {
         exercise.featurePrintData = try? NSKeyedArchiver.archivedData(withRootObject: all, requiringSecureCoding: true)
     }
 
-    static func bestMatch(for photoPrints: [VNFeaturePrintObservation], among exercises: [Exercise]) -> Match? {
-        guard !photoPrints.isEmpty else { return nil }
-        var scored: [(Exercise, Float)] = []
+    /// Machines that look close to the photo, closest first, even when no single one is a
+    /// clear match. Used to offer choices when the exercise is ambiguous.
+    static func candidates(for photoPrints: [VNFeaturePrintObservation], among exercises: [Exercise], limit: Int = 3) -> [Exercise] {
+        scored(photoPrints, exercises)
+            .filter { $0.1 < matchThreshold * 1.25 }
+            .prefix(limit)
+            .map(\.0)
+    }
+
+    private static func scored(_ photoPrints: [VNFeaturePrintObservation], _ exercises: [Exercise]) -> [(Exercise, Float)] {
+        var result: [(Exercise, Float)] = []
         for exercise in exercises {
             let known = prints(of: exercise)
             guard !known.isEmpty else { continue }
@@ -62,12 +70,17 @@ enum GymMemory {
                     }
                 }
             }
-            if best < .greatestFiniteMagnitude { scored.append((exercise, best)) }
+            if best < .greatestFiniteMagnitude { result.append((exercise, best)) }
         }
-        scored.sort { $0.1 < $1.1 }
-        guard let first = scored.first, first.1 < matchThreshold else { return nil }
+        return result.sorted { $0.1 < $1.1 }
+    }
+
+    static func bestMatch(for photoPrints: [VNFeaturePrintObservation], among exercises: [Exercise]) -> Match? {
+        guard !photoPrints.isEmpty else { return nil }
+        let ranked = scored(photoPrints, exercises)
+        guard let first = ranked.first, first.1 < matchThreshold else { return nil }
         // Ambiguous if the runner-up is almost as close.
-        if scored.count > 1, scored[1].1 < first.1 * 1.1 { return nil }
+        if ranked.count > 1, ranked[1].1 < first.1 * 1.1 { return nil }
         let confidence = Double(max(0, min(1, 1 - first.1 / matchThreshold))) * 0.5 + 0.5
         return Match(exercise: first.0, distance: first.1, confidence: confidence)
     }

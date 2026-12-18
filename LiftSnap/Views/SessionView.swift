@@ -9,6 +9,9 @@ struct SessionView: View {
     @AppStorage(AppSettings.goalKey) private var goal: TrainingGoal = .hypertrophy
     @AppStorage(AppSettings.experienceKey) private var experience: ExperienceLevel = .beginner
     @State private var editing: SetRecord?
+    @State private var addingSet: CapturedMedia?
+    @State private var nextSetOf: SetRecord?
+    @State private var showSummary = false
 
     private var prescription: Prescription { Prescription.make(goal: goal, experience: experience) }
     private var session: TrainingSession<SetRecord>? { SessionGrouping.openSession(allSets, date: \.date) }
@@ -56,7 +59,7 @@ struct SessionView: View {
                     }
 
                     ForEach(groups(session)) { group in
-                        Section(group.name) {
+                        Section {
                             ForEach(group.sets) { set in
                                 SetRow(set: set)
                                     .contentShape(Rectangle())
@@ -68,13 +71,34 @@ struct SessionView: View {
                                         } label: { Label("Delete", systemImage: "trash") }
                                     }
                             }
+                        } header: {
+                            HStack {
+                                Text(group.name)
+                                Spacer()
+                                if let last = group.sets.last {
+                                    Button { nextSetOf = last } label: {
+                                        Label("Next set", systemImage: "plus")
+                                            .font(.caption.bold())
+                                    }
+                                    .textCase(nil)
+                                }
+                            }
                         }
                     }
 
-                    if let weekly = prescription.weeklySetsPerMuscle {
-                        Section("This week, sets per muscle (target \(weekly)+)") {
-                            WeeklyVolumeView(sets: allSets, target: weekly)
+                    Section {
+                        Button {
+                            addingSet = .manual()
+                        } label: {
+                            Label("Add an exercise by hand", systemImage: "square.and.pencil")
                         }
+                    } footer: {
+                        Text("Tap a set to edit it, swipe left to delete.")
+                    }
+
+                    Section("Muscles this week") {
+                        BodyProgressView(compact: true)
+                            .padding(.vertical, 8)
                     }
                 } else {
                     ContentUnavailableView("No session yet",
@@ -87,7 +111,26 @@ struct SessionView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            .safeAreaInset(edge: .bottom) {
+                if session != nil {
+                    Button { showSummary = true } label: {
+                        Label("Finish session", systemImage: "flag.checkered")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(BrandButtonStyle())
+                    .padding()
+                    .background(.ultraThinMaterial)
+                }
+            }
             .sheet(item: $editing) { set in EditSetView(set: set) }
+            .sheet(item: $addingSet) { media in ReviewView(media: media) }
+            .sheet(item: $nextSetOf) { last in
+                NextSetSheet(previous: last,
+                             suggestion: CoachAdapter.suggestion(after: last, allSets: allSets, prescription: prescription))
+            }
+            .sheet(isPresented: $showSummary) {
+                SessionSummaryView { dismiss() }
+            }
         }
         .tint(Color.brand)
     }
@@ -98,36 +141,5 @@ struct SessionView: View {
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
-    }
-}
-
-/// Bars of sets per muscle group over the last 7 days.
-struct WeeklyVolumeView: View {
-    let sets: [SetRecord]
-    let target: Int
-
-    var body: some View {
-        let weekStart = Date.now.addingTimeInterval(-7 * 24 * 3600)
-        let counts = Dictionary(grouping: sets.filter { $0.date > weekStart }) { $0.exercise?.muscleGroup ?? .other }
-            .mapValues(\.count)
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(MuscleGroup.allCases.filter { $0 != .other || counts[.other] != nil }) { group in
-                let count = counts[group] ?? 0
-                HStack(spacing: 10) {
-                    Text(group.displayName).font(.caption).frame(width: 70, alignment: .leading)
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(.white.opacity(0.08))
-                            Capsule()
-                                .fill(count >= target ? Color.brand : Color.brand.opacity(0.45))
-                                .frame(width: geo.size.width * min(1, Double(count) / Double(target)))
-                        }
-                    }
-                    .frame(height: 8)
-                    Text("\(count)").font(.caption.monospacedDigit()).frame(width: 24, alignment: .trailing)
-                }
-            }
-        }
-        .padding(.vertical, 4)
     }
 }

@@ -20,6 +20,24 @@ struct ExerciseHistoryView: View {
                 Picker("Muscle group", selection: $exercise.muscleGroup) {
                     ForEach(MuscleGroup.allCases) { Text($0.displayName).tag($0) }
                 }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Also works").font(.subheadline).foregroundStyle(.secondary)
+                    FlowLayout {
+                        ForEach(MuscleGroup.allCases.filter { $0 != exercise.muscleGroup && $0 != .other }) { group in
+                            Chip(title: group.displayName, systemImage: group.symbol,
+                                 selected: exercise.secondaryMuscles.contains(group)) {
+                                if exercise.secondaryMuscles.contains(group) {
+                                    exercise.secondaryMuscles.removeAll { $0 == group }
+                                } else {
+                                    exercise.secondaryMuscles.append(group)
+                                }
+                                try? context.save()
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+                Toggle("Loaded on both sides", isOn: $exercise.isTwoSided)
                 HStack {
                     Text("Weight step on this machine")
                     Spacer()
@@ -37,7 +55,7 @@ struct ExerciseHistoryView: View {
                     }
                 }
             } footer: {
-                Text("The weight step is used to round suggestions, e.g. 5 kg on many weight stacks. Gym memory recognises this machine from your past photos, on the phone.")
+                Text("Muscles it also works get half a set each in your weekly count. \"Loaded on both sides\" lets you enter the weight of one side. ") + Text("The weight step is used to round suggestions, e.g. 5 kg on many weight stacks. Gym memory recognises this machine from your past photos, on the phone.")
             }
 
             if let best = exercise.bestSet {

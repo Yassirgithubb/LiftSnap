@@ -3,12 +3,19 @@ import SwiftData
 import Observation
 import Vision
 
-/// What the camera produced: one photo, or a few frames from a short clip.
+/// What the camera produced: one photo, a few frames from a short clip, or nothing
+/// (a set added by hand).
 struct CapturedMedia: Identifiable {
     let id = UUID()
     let images: [UIImage]
     let isVideo: Bool
     let date: Date
+
+    static func manual(date: Date = .now) -> CapturedMedia {
+        CapturedMedia(images: [], isVideo: false, date: date)
+    }
+
+    var isManual: Bool { images.isEmpty }
 }
 
 @MainActor
@@ -22,6 +29,14 @@ final class ReviewViewModel {
         case failed(String)
     }
 
+    /// One possible exercise when LiftSnap isn't sure.
+    struct Choice: Identifiable, Hashable {
+        var name: String
+        var muscleGroup: MuscleGroup
+        var fromMemory: Bool
+        var id: String { name.lowercased() }
+    }
+
     static let lowConfidenceThreshold = 0.7
 
     let media: CapturedMedia
@@ -29,7 +44,10 @@ final class ReviewViewModel {
 
     var machineName = ""
     var muscleGroup: MuscleGroup = .other
+    var secondaryMuscles: Set<MuscleGroup> = []
+    /// Per side when `twoSided`, otherwise the total.
     var weight: Double = 0
+    var twoSided = false
     var unit: WeightUnit
     var reps: Int
     var rir: Int?
@@ -39,8 +57,9 @@ final class ReviewViewModel {
     var notes = ""
     var plan: String?
     var fromGymMemory = false
-    /// "Continues your session…" or "Starts a new session".
     var sessionText = ""
+    /// Shown as "Which one is it?" when the exercise is ambiguous.
+    var choices: [Choice] = []
 
     @ObservationIgnored private let service: any MachineRecognitionService
     @ObservationIgnored private var photoPrints: [VNFeaturePrintObservation] = []
@@ -53,7 +72,9 @@ final class ReviewViewModel {
     }
 
     /// The frame shown and stored with the set.
-    var image: UIImage { media.images[media.images.count / 2] }
+    var image: UIImage? { media.images.isEmpty ? nil : media.images[media.images.count / 2] }
+
+    var totalWeight: Double { twoSided ? weight * 2 : weight }
 
     var isMachineLowConfidence: Bool { phase == .done && machineConfidence < Self.lowConfidenceThreshold }
     var isWeightLowConfidence: Bool { phase == .done && weightConfidence < Self.lowConfidenceThreshold }
@@ -62,19 +83,37 @@ final class ReviewViewModel {
     var trimmedName: String { machineName.trimmingCharacters(in: .whitespacesAndNewlines) }
     var canSave: Bool { phase != .analyzing && !trimmedName.isEmpty && weight >= 0 }
 
+    // MARK: Analysis
+
     func analyze(context: ModelContext, force: Bool = false) async {
         guard force || phase == .idle else { return }
-        phase = .analyzing
         let exercises = (try? context.fetch(FetchDescriptor<Exercise>())) ?? []
         let allSets = (try? context.fetch(FetchDescriptor<SetRecord>())) ?? []
         describeSession(allSets)
+
+        guard let image else {
+            // Added by hand: start from your last exercise this session, if any.
+            phase = .done
+            if let last = SessionGrouping.openSession(allSets, date: \.date, now: media.date)?.items.last?.exercise {
+                choose(last, allSets: allSets)
+                machineConfidence = 1
+            }
+            return
+        }
+
+        phase = .analyzing
 
         // 1. Gym memory: on the phone, instant, free.
         if photoPrints.isEmpty {
             photoPrints = await GymMemory.featurePrints(for: [image])
         }
-        if !fromGymMemory, let match = GymMemory.bestMatch(for: photoPrints, among: exercises) {
-            applyMemory(match, allSets: allSets)
+        if !fromGymMemory {
+            if let match = GymMemory.bestMatch(for: photoPrints, among: exercises) {
+                applyMemory(match, allSets: allSets)
+            } else {
+                let near = GymMemory.candidates(for: photoPrints, among: exercises)
+                choices = near.map { Choice(name: $0.name, muscleGroup: $0.muscleGroup, fromMemory: true) }
+            }
         }
 
         // 2. Claude reads the weight (and the machine, if it's new).
@@ -83,7 +122,8 @@ final class ReviewViewModel {
             apply(result, exercises: exercises, allSets: allSets)
             phase = .done
         } catch RecognitionError.missingAPIKey {
-            phase = fromGymMemory ? .done : .needsAPIKey
+            phase = (fromGymMemory || !choices.isEmpty) ? .done : .needsAPIKey
+            if !fromGymMemory, !choices.isEmpty { machineConfidence = 0.5 }
         } catch is CancellationError {
             phase = .idle
         } catch {
@@ -98,35 +138,25 @@ final class ReviewViewModel {
 
     private func describeSession(_ allSets: [SetRecord]) {
         if let open = SessionGrouping.openSession(allSets, date: \.date, now: media.date) {
-            let minutes = Int(media.date.timeIntervalSince(open.start) / 60)
-            sessionText = "Continues your session: \(open.items.count) set\(open.items.count == 1 ? "" : "s"), started \(minutes) min ago"
+            let minutes = max(0, Int(media.date.timeIntervalSince(open.start) / 60))
+            sessionText = "Adds to your session: \(open.items.count) set\(open.items.count == 1 ? "" : "s") so far, started \(minutes) min ago"
         } else {
             sessionText = "Starts a new session"
         }
     }
 
     private func applyMemory(_ match: GymMemory.Match, allSets: [SetRecord]) {
-        let exercise = match.exercise
         fromGymMemory = true
-        machineName = exercise.name
-        muscleGroup = exercise.muscleGroup
+        choose(match.exercise, allSets: allSets)
         machineConfidence = match.confidence
-        setupNotes = exercise.setupNotes
-        if let last = exercise.latestSet {
-            weight = last.weight
-            unit = last.unit
-            if let lastReps = last.reps { reps = lastReps }
-        }
         weightConfidence = 0
         notes = "Recognised from your gym memory."
-        plan = CoachAdapter.plan(for: exercise, allSets: allSets, now: media.date)
     }
 
     private func apply(_ result: RecognitionResult, exercises: [Exercise], allSets: [SetRecord]) {
-        let named = exercises.first { $0.name.caseInsensitiveCompare(result.machineName) == .orderedSame }
+        let named = Self.findExercise(named: result.machineName, in: exercises)
         if let named {
-            machineName = named.name
-            muscleGroup = named.muscleGroup
+            if !fromGymMemory { choose(named, allSets: allSets) }
             machineConfidence = max(result.machineConfidence, fromGymMemory ? machineConfidence : 0)
         } else if fromGymMemory {
             // The photo matched your own photos of this machine: keep your name for it.
@@ -134,25 +164,35 @@ final class ReviewViewModel {
         } else {
             machineName = result.machineName == "Unknown" ? "" : result.machineName
             muscleGroup = result.muscleGroup
+            secondaryMuscles = Set(result.secondaryMuscles)
             machineConfidence = result.machineConfidence
         }
         if let resultUnit = result.unit { unit = resultUnit }
 
-        let known = Self.findExercise(named: machineName, in: exercises)
-        if let known {
-            setupNotes = known.setupNotes
-            plan = CoachAdapter.plan(for: known, allSets: allSets, now: media.date)
+        // Ambiguity: the model's best guess, its alternatives, and look-alikes from your gym.
+        var options = choices
+        let aiOptions = [RecognitionResult.Alternative(machineName: result.machineName, muscleGroup: result.muscleGroup)]
+            + result.alternatives
+        for alt in aiOptions where alt.machineName != "Unknown" {
+            let known = Self.findExercise(named: alt.machineName, in: exercises)
+            let choice = Choice(name: known?.name ?? alt.machineName, muscleGroup: known?.muscleGroup ?? alt.muscleGroup, fromMemory: false)
+            if !options.contains(where: { $0.id == choice.id }) { options.append(choice) }
         }
+        let ambiguous = !result.alternatives.isEmpty || machineConfidence < Self.lowConfidenceThreshold
+        choices = ambiguous && options.count > 1 ? Array(options.prefix(4)) : []
+
+        let known = Self.findExercise(named: machineName, in: exercises)
         let previous = known?.latestSet
-        if let previousReps = previous?.reps, !fromGymMemory { reps = previousReps }
 
         var seen = fromGymMemory ? "Recognised from your gym memory. " : ""
         seen += result.notes
-        if let readWeight = result.weight {
-            weight = readWeight
+        twoSided = result.twoSided || (known?.isTwoSided ?? false)
+        if let total = result.weight {
+            weight = twoSided ? (result.perSideWeight ?? total / 2) : total
             weightConfidence = result.weightConfidence
         } else if let previous {
-            weight = previous.weight
+            twoSided = known?.isTwoSided ?? twoSided
+            weight = twoSided ? previous.weight / 2 : previous.weight
             unit = previous.unit
             weightConfidence = 0
             seen += " Weight not readable, prefilled from your last set."
@@ -161,6 +201,55 @@ final class ReviewViewModel {
         }
         notes = seen.trimmingCharacters(in: .whitespaces)
     }
+
+    // MARK: Choosing an exercise
+
+    /// Fill everything from an exercise you've logged before.
+    func choose(_ exercise: Exercise, allSets: [SetRecord]) {
+        machineName = exercise.name
+        muscleGroup = exercise.muscleGroup
+        secondaryMuscles = Set(exercise.secondaryMuscles)
+        setupNotes = exercise.setupNotes
+        twoSided = exercise.isTwoSided
+        if let last = exercise.latestSet {
+            weight = exercise.isTwoSided ? last.weight / 2 : last.weight
+            unit = last.unit
+            if let lastReps = last.reps { reps = lastReps }
+        }
+        plan = CoachAdapter.plan(for: exercise, allSets: allSets, now: media.date)
+        machineConfidence = 1
+    }
+
+    /// The user tapped one of the "Which one is it?" options.
+    func pick(_ choice: Choice, context: ModelContext) {
+        let exercises = (try? context.fetch(FetchDescriptor<Exercise>())) ?? []
+        let allSets = (try? context.fetch(FetchDescriptor<SetRecord>())) ?? []
+        if let known = Self.findExercise(named: choice.name, in: exercises) {
+            let keepWeight = weightConfidence >= Self.lowConfidenceThreshold ? (weight, twoSided) : nil
+            choose(known, allSets: allSets)
+            if let keepWeight { (weight, twoSided) = keepWeight }
+        } else {
+            machineName = choice.name
+            muscleGroup = choice.muscleGroup
+            plan = nil
+        }
+        machineConfidence = 1
+        choices = []
+    }
+
+    func toggleSecondary(_ group: MuscleGroup) {
+        guard group != muscleGroup else { return }
+        if secondaryMuscles.contains(group) { secondaryMuscles.remove(group) } else { secondaryMuscles.insert(group) }
+    }
+
+    /// Switching two-sided keeps the total the same.
+    func setTwoSided(_ value: Bool) {
+        guard value != twoSided else { return }
+        weight = value ? weight / 2 : weight * 2
+        twoSided = value
+    }
+
+    // MARK: Saving
 
     func save(context: ModelContext) throws {
         let exercises = (try? context.fetch(FetchDescriptor<Exercise>())) ?? []
@@ -173,16 +262,18 @@ final class ReviewViewModel {
             exercise = Exercise(name: name, muscleGroup: muscleGroup, machineName: name)
             context.insert(exercise)
         }
+        exercise.secondaryMuscles = Array(secondaryMuscles)
+        exercise.isTwoSided = twoSided
         exercise.setupNotes = setupNotes.trimmingCharacters(in: .whitespacesAndNewlines)
         GymMemory.remember(photoPrints, for: exercise)
 
         let record = SetRecord(
             date: media.date,
-            weight: weight,
+            weight: totalWeight,
             unit: unit,
             reps: reps,
             rir: rir,
-            photo: ImageProcessing.jpegData(for: image),
+            photo: image.flatMap { ImageProcessing.jpegData(for: $0) },
             confidence: phase == .done ? min(machineConfidence, weightConfidence) : 1
         )
         context.insert(record)

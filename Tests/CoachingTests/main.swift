@@ -12,7 +12,7 @@ func check(_ condition: Bool, _ message: String, line: Int = #line) {
     }
 }
 
-func context(sets: Int = 1, muscleToday: Int = 1, week: Int = 1, increment: Double = 2.5) -> CoachContext {
+func context(sets: Int = 1, muscleToday: Double = 1, week: Double = 1, increment: Double = 2.5) -> CoachContext {
     CoachContext(setsOfExerciseToday: sets, setsOfMuscleToday: muscleToday, setsOfMuscleThisWeek: week,
                  muscleName: "Chest", increment: increment)
 }
@@ -102,6 +102,19 @@ check(tuned.nextWeight >= plain.nextWeight && tuned.reasons.contains { $0.text.h
 check(PersonalModel.isPlateau(sessionBests: [100, 104, 105, 105, 104.5]), "flat for 3 sessions is a plateau")
 check(!PersonalModel.isPlateau(sessionBests: [100, 104, 105, 107, 108]), "still improving is not a plateau")
 check(!PersonalModel.isPlateau(sessionBests: [100, 100, 100]), "too few sessions is not a plateau")
+
+// "Finish session" splits sessions even inside the 2-hour window.
+let t0 = Date(timeIntervalSince1970: 1_000_000)
+let times = [t0, t0.addingTimeInterval(600), t0.addingTimeInterval(1800), t0.addingTimeInterval(2400)]
+check(SessionGrouping.group(times, date: { $0 }, breaks: []).count == 1, "sets 40 min apart are one session")
+check(SessionGrouping.group(times, date: { $0 }, breaks: [t0.addingTimeInterval(900)]).count == 2,
+      "a finish between sets starts a new session")
+check(SessionGrouping.openSession(times, date: { $0 }, now: t0.addingTimeInterval(2500),
+                                  breaks: [t0.addingTimeInterval(2450)]) == nil,
+      "after finishing, no session is open")
+
+// Fractional volume shows halves.
+check(SetCoach.setCount(12.5) == "12.5" && SetCoach.setCount(14) == "14", "set counts: \(SetCoach.setCount(12.5))")
 
 print(failures == 0 ? "\nAll coaching checks passed." : "\n\(failures) coaching check(s) failed.")
 exit(failures == 0 ? 0 : 1)

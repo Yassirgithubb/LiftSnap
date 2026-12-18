@@ -27,7 +27,16 @@ This is version 0.1, the foundation. More features come later.
   evidence: see [docs/EVIDENCE.md](docs/EVIDENCE.md).
 - **History**: sessions, and per exercise every set with your best highlighted. Swipe to edit or
   delete.
-- **Same again** repeats your last set with one tap.
+- **Next set** opens your next set of the same exercise with the coach's weight and reps filled in;
+  adjust with the − and + and save. No photo needed.
+- **Not sure which machine?** You get the likely options to pick from, plus "Something else".
+- **Plate-loaded machines**: weigh one side and the app doubles it for the total.
+- **Several muscles per exercise**: the main muscle counts a full set, muscles it also works count
+  half a set in your weekly volume.
+- **Add by hand**: log a set without a photo, from the camera or the session screen.
+- **Finish session** shows a summary (time, sets, volume, personal records) where you can still fix,
+  delete or add sets before closing it.
+- **Body**: a rotating, see-through body lights up the muscles you trained in the last 7 days.
 
 Recognition uses the Claude API (vision). Photos are resized to 1024 px and JPEG-compressed
 (quality 0.7) before upload. Everything else stays on the phone (SwiftData).

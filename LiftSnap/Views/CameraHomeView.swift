@@ -19,18 +19,24 @@ struct CameraHomeView: View {
     @State private var showSettings = false
     @State private var showLibrary = false
     @State private var pickerItem: PhotosPickerItem?
-    @State private var repeatCount = 0
+    @State private var nextSetOf: SetRecord?
+    @State private var showBody = false
+    /// Bumped when a session may have been finished, so the session pill refreshes.
+    @State private var breaksVersion = 0
     @State private var flash = false
 
     private var prescription: Prescription { Prescription.make(goal: goal, experience: experience) }
 
     private var openSession: TrainingSession<SetRecord>? {
-        SessionGrouping.openSession(allSets, date: \.date)
+        _ = breaksVersion
+        return SessionGrouping.openSession(allSets, date: \.date)
     }
 
     private var lastSet: SetRecord? { openSession?.items.last }
 
-    private var sheetOpen: Bool { capture != nil || showSession || showHistory || showSettings }
+    private var sheetOpen: Bool {
+        capture != nil || showSession || showHistory || showSettings || nextSetOf != nil || showBody
+    }
 
     var body: some View {
         ZStack {
@@ -66,9 +72,24 @@ struct CameraHomeView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active && !sheetOpen { camera.start() } else if phase != .active { camera.stop() }
         }
-        .sensoryFeedback(.success, trigger: repeatCount)
         .sheet(item: $capture) { media in ReviewView(media: media) }
-        .sheet(isPresented: $showSession) { SessionView() }
+        .sheet(item: $nextSetOf) { last in
+            NextSetSheet(previous: last,
+                         suggestion: CoachAdapter.suggestion(after: last, allSets: allSets, prescription: prescription))
+        }
+        .sheet(isPresented: $showBody) {
+            NavigationStack {
+                ScrollView { BodyProgressView().padding() }
+                    .navigationTitle("Your week")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showBody = false } }
+                    }
+            }
+            .tint(Color.brand)
+            .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showSession, onDismiss: { breaksVersion += 1 }) { SessionView() }
         .sheet(isPresented: $showHistory) { HistoryView() }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .photosPicker(isPresented: $showLibrary, selection: $pickerItem, matching: .images)
@@ -126,8 +147,13 @@ struct CameraHomeView: View {
 
     private var bottomBar: some View {
         HStack {
-            GlassIconButton(systemImage: "photo.on.rectangle", label: "Choose from photo library") { showLibrary = true }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 12) {
+                GlassIconButton(systemImage: "photo.on.rectangle", label: "Choose from photo library") { showLibrary = true }
+                GlassIconButton(systemImage: "square.and.pencil", label: "Add a set by hand") {
+                    capture = .manual()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             ShutterButton(
                 isRecording: camera.isRecording,
@@ -138,19 +164,22 @@ struct CameraHomeView: View {
             )
             .disabled(isProcessing)
 
-            Button(action: repeatLastSet) {
-                VStack(spacing: 2) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 18, weight: .semibold))
-                    Text("Same")
-                        .font(.caption2.bold())
+            HStack(spacing: 12) {
+                GlassIconButton(systemImage: "figure.arms.open", label: "Body progress this week") { showBody = true }
+                Button { nextSetOf = lastSet } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 18, weight: .bold))
+                        Text("Next set")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundStyle(lastSet == nil ? .white.opacity(0.4) : Color.brandInk)
+                    .frame(width: 52, height: 52)
+                    .background(lastSet == nil ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color.brand), in: Circle())
                 }
-                .foregroundStyle(lastSet == nil ? .white.opacity(0.4) : Color.brandInk)
-                .frame(width: 52, height: 52)
-                .background(lastSet == nil ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color.brand), in: Circle())
+                .disabled(lastSet == nil)
+                .accessibilityLabel("Next set of the same exercise, with the coach's weight and reps filled in")
             }
-            .disabled(lastSet == nil)
-            .accessibilityLabel("Same again: repeat your last set")
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
@@ -181,15 +210,6 @@ struct CameraHomeView: View {
         withAnimation(.easeOut(duration: 0.08)) { flash = true }
         withAnimation(.easeIn(duration: 0.25).delay(0.08)) { flash = false }
         camera.takePhoto()
-    }
-
-    private func repeatLastSet() {
-        guard let last = lastSet else { return }
-        let record = SetRecord(weight: last.weight, unit: last.unit, reps: last.reps, rir: last.rir, photo: nil, confidence: 1)
-        context.insert(record)
-        record.exercise = last.exercise
-        try? context.save()
-        repeatCount += 1
     }
 
     /// When a library photo was taken, so it lands in the right session.

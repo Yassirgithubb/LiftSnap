@@ -5,6 +5,7 @@ import SwiftData
 struct HistoryView: View {
     enum Mode: String, CaseIterable, Identifiable {
         case calendar = "Calendar"
+        case body = "Body"
         case exercises = "Exercises"
         var id: String { rawValue }
     }
@@ -55,6 +56,11 @@ struct HistoryView: View {
 
                 switch mode {
                 case .calendar: calendarContent
+                case .body:
+                    Section {
+                        BodyProgressView()
+                            .padding(.vertical, 8)
+                    }
                 case .exercises: exercisesList
                 }
             }

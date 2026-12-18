@@ -35,21 +35,13 @@ struct EditSetView: View {
                 }
 
                 Section("Set") {
-                    HStack {
-                        Text("Weight")
-                        Spacer()
-                        TextField("0", value: $set.weight, format: .number)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 70)
-                        Stepper("Weight", value: $set.weight, in: 0...2000, step: set.unit.step)
-                            .labelsHidden()
-                    }
+                    ValueStepper(title: "Weight", value: $set.weight, step: set.exercise?.loadIncrement ?? set.unit.step,
+                                 unit: set.unit.rawValue, editable: true)
                     Picker("Unit", selection: $set.unit) {
                         ForEach(WeightUnit.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    Stepper(set.reps.map { "Reps: \($0)" } ?? "Reps: not set", value: repsBinding, in: 0...100)
+                    ValueStepper(title: "Reps", value: repsBinding.asDouble, range: 0...100)
                     RIRPicker(rir: $set.rir)
                 }
             }

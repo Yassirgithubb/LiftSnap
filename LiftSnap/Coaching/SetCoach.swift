@@ -15,9 +15,10 @@ struct CoachContext: Equatable {
     /// Sets of this exercise already done today, including the one just logged.
     var setsOfExerciseToday: Int
     /// Sets for this muscle group today, including the one just logged.
-    var setsOfMuscleToday: Int
+    /// Fractional: sets where this muscle is a secondary mover count as 0.5.
+    var setsOfMuscleToday: Double
     /// Sets for this muscle group in the last 7 days, including today.
-    var setsOfMuscleThisWeek: Int
+    var setsOfMuscleThisWeek: Double
     var muscleName: String
     /// Smallest weight change the machine allows (e.g. 5 kg on many stacks).
     var increment: Double
@@ -290,20 +291,25 @@ enum SetCoach {
         var notes: [String] = []
         if c.plateau { notes.append("Plateau on this exercise: see Why") }
         if let weekly = p.weeklySetsPerMuscle {
-            notes.append("\(c.muscleName) this week: \(c.setsOfMuscleThisWeek) of \(weekly)+ sets")
+            notes.append("\(c.muscleName) this week: \(setCount(c.setsOfMuscleThisWeek)) of \(weekly)+ sets")
             reasons.append(CoachReason(
                 text: "Aim for at least \(weekly) hard sets per muscle per week, split over \(p.sessionsPerMusclePerWeek) or more sessions.",
                 evidence: .strong,
                 sources: ["ACSM 2026", "Schoenfeld 2017", "Pelland 2024"]))
         }
-        if let cap = p.sessionSetsPerMuscleCap, c.setsOfMuscleToday >= cap {
-            notes.append("\(c.setsOfMuscleToday) \(c.muscleName.lowercased()) sets today: extra sets add little now")
+        if let cap = p.sessionSetsPerMuscleCap, c.setsOfMuscleToday >= Double(cap) {
+            notes.append("\(setCount(c.setsOfMuscleToday)) \(c.muscleName.lowercased()) sets today: extra sets add little now")
             reasons.append(CoachReason(
                 text: "Beyond about \(cap) sets for one muscle in a session, extra growth was too small to detect. Spread the rest over the week.",
                 evidence: .moderate,
                 sources: ["Remmert 2025"]))
         }
         return notes.isEmpty ? nil : notes.joined(separator: " · ")
+    }
+
+    /// "14" or "12.5".
+    static func setCount(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
     }
 
     private static func minutesText(_ seconds: Int) -> String {

@@ -26,6 +26,23 @@ enum CoachAdapter {
             .filter { !$0.isEmpty }
     }
 
+    /// Sets for a muscle: 1 per set where it's the main muscle, 0.5 where it helps
+    /// ("fractional" counting, which fit hypertrophy best in Remmert 2025).
+    static func fractionalSets(_ sets: [SetRecord], _ group: MuscleGroup) -> Double {
+        sets.reduce(0) { $0 + ($1.exercise?.setWeight(for: group) ?? 0) }
+    }
+
+    /// Fractional sets per muscle over the last 7 days.
+    static func weeklyVolume(_ sets: [SetRecord], now: Date = .now) -> [MuscleGroup: Double] {
+        let recent = sets.filter { $0.date > now.addingTimeInterval(-7 * 24 * 3600) }
+        var result: [MuscleGroup: Double] = [:]
+        for group in MuscleGroup.allCases {
+            let value = fractionalSets(recent, group)
+            if value > 0 { result[group] = value }
+        }
+        return result
+    }
+
     /// Your personal rep offset, learned across all exercises.
     static func personalBias(allSets: [SetRecord]) -> (bias: Double, samples: Int) {
         let byExercise = Dictionary(grouping: allSets.filter { $0.exercise != nil }) { $0.exercise!.persistentModelID }
@@ -50,8 +67,8 @@ enum CoachAdapter {
 
         let context = CoachContext(
             setsOfExerciseToday: session.filter { $0.exercise == exercise }.count,
-            setsOfMuscleToday: session.filter { $0.exercise?.muscleGroup == group }.count,
-            setsOfMuscleThisWeek: upToNow.filter { $0.date > weekStart && $0.exercise?.muscleGroup == group }.count,
+            setsOfMuscleToday: fractionalSets(session, group),
+            setsOfMuscleThisWeek: fractionalSets(upToNow.filter { $0.date > weekStart }, group),
             muscleName: group.displayName,
             increment: increment(for: exercise, unit: set.unit),
             repBias: bias.bias,
@@ -67,7 +84,7 @@ enum CoachAdapter {
         let range = "\(prescription.repRange.lowerBound)–\(prescription.repRange.upperBound) reps"
         let sessions = SessionGrouping.group(exercise.sets, date: \.date)
         let open = sessions.first.flatMap {
-            SessionGrouping.continues(sessionStart: $0.start, lastSet: $0.end, next: now) ? $0 : nil
+            SessionGrouping.continues(sessionStart: $0.start, lastSet: $0.end, next: now, breaks: SessionBreaks.all) ? $0 : nil
         }
 
         if let open, let last = open.items.last,

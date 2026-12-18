@@ -117,40 +117,73 @@ struct ClaudeRecognitionService: MachineRecognitionService {
     muscle_group: the primary muscle group the machine trains. One of: chest, back, shoulders, \
     biceps, triceps, legs, glutes, core, other.
 
-    weight: the load currently selected, as a number.
+    secondary_muscle_groups: other groups from the same list that the exercise clearly works too \
+    (e.g. a chest press also works triceps and shoulders; a leg press also works glutes). At most \
+    3, possibly empty. Never repeat muscle_group.
+
+    alternatives: if the photo could reasonably be more than one exercise (for example a cable \
+    station, a multi-purpose machine, an adjustable bench, or a machine seen from an unclear \
+    angle), list up to 3 other likely exercises, most likely first, each with its own \
+    machine_name and muscle_group. Leave it empty when you are sure.
+
+    two_sided: true when the load is split evenly over two sides (plate-loaded machines with two \
+    horns, barbells, two independent arms); false for a single weight stack or a display.
+
+    weight: the TOTAL load currently selected, as a number.
     - Weight stack: find the selector pin and read the number on the plate the pin is in. Stack \
     numbers are usually cumulative, so that number is the weight. If a small add-on weight is \
     clearly engaged, add it.
-    - Plate-loaded machine or barbell: read each plate's printed value and add up every plate \
-    loaded. If only one side is visible on a two-sided machine, double it and lower \
-    weight_confidence. Do not add the bar or sled unless a total is displayed.
+    - Two-sided plate loading: add up every plate you can read. Plates are loaded symmetrically, \
+    so if only one side is visible, assume the other side is the same and double it. Do not add \
+    the bar or sled unless a total is displayed.
     - Digital display: read the displayed value.
     - If the pin, plates or display aren't visible or legible, weight must be null. Never guess \
     or estimate a weight.
 
+    per_side_weight: for two_sided equipment, the plates on ONE side; otherwise null.
+
     unit: "kg" or "lb", as printed on the stack, plates or display. null if no unit is visible.
 
     machine_confidence and weight_confidence: from 0 to 1, how sure you are of each. Use a value \
-    below 0.7 when anything is blurry, partly hidden or ambiguous. Use 0 for weight_confidence \
-    when weight is null.
+    below 0.7 when anything is blurry, partly hidden or ambiguous, or when you listed \
+    alternatives. Use 0 for weight_confidence when weight is null.
 
-    notes: one short sentence saying what you read, e.g. "Pin in the 9th plate, labelled 45 kg."
+    notes: one short sentence saying what you read, e.g. "Pin in the 9th plate, labelled 45 kg." \
+    or "One side visible: 20 + 10 kg, doubled to 60 kg."
 
     If the photo doesn't show gym equipment, use machine_name "Unknown", muscle_group "other", \
     weight null and both confidences 0.
     """
 
+    private static let muscleEnum: [String: Any] = [
+        "type": "string",
+        "enum": MuscleGroup.allCases.map(\.rawValue),
+    ]
+
     static let resultSchema: [String: Any] = [
         "type": "object",
         "additionalProperties": false,
-        "required": ["machine_name", "muscle_group", "weight", "unit", "machine_confidence", "weight_confidence", "notes"],
+        "required": ["machine_name", "muscle_group", "secondary_muscle_groups", "alternatives", "two_sided",
+                     "weight", "per_side_weight", "unit", "machine_confidence", "weight_confidence", "notes"],
         "properties": [
             "machine_name": ["type": "string"],
-            "muscle_group": [
-                "type": "string",
-                "enum": MuscleGroup.allCases.map(\.rawValue),
+            "muscle_group": muscleEnum,
+            "secondary_muscle_groups": ["type": "array", "items": muscleEnum],
+            "alternatives": [
+                "type": "array",
+                "items": [
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["machine_name", "muscle_group"],
+                    "properties": [
+                        "machine_name": ["type": "string"],
+                        "muscle_group": muscleEnum,
+                    ],
+                ],
             ],
+            "two_sided": ["type": "boolean"],
             "weight": ["anyOf": [["type": "number"], ["type": "null"]]],
+            "per_side_weight": ["anyOf": [["type": "number"], ["type": "null"]]],
             "unit": ["anyOf": [["type": "string", "enum": ["kg", "lb"]], ["type": "null"]]],
             "machine_confidence": ["type": "number"],
             "weight_confidence": ["type": "number"],
@@ -186,9 +219,23 @@ struct ClaudeRecognitionService: MachineRecognitionService {
         return try parseResultJSON(text)
     }
 
+    private struct AlternativePayload: Decodable {
+        var machineName: String?
+        var muscleGroup: String?
+
+        enum CodingKeys: String, CodingKey {
+            case machineName = "machine_name"
+            case muscleGroup = "muscle_group"
+        }
+    }
+
     private struct Payload: Decodable {
         var machineName: String?
         var muscleGroup: String?
+        var secondaryMuscleGroups: [String]?
+        var alternatives: [AlternativePayload]?
+        var twoSided: Bool?
+        var perSideWeight: Double?
         var weight: Double?
         var unit: String?
         var machineConfidence: Double?
@@ -198,6 +245,10 @@ struct ClaudeRecognitionService: MachineRecognitionService {
         enum CodingKeys: String, CodingKey {
             case machineName = "machine_name"
             case muscleGroup = "muscle_group"
+            case secondaryMuscleGroups = "secondary_muscle_groups"
+            case alternatives
+            case twoSided = "two_sided"
+            case perSideWeight = "per_side_weight"
             case weight, unit, notes
             case machineConfidence = "machine_confidence"
             case weightConfidence = "weight_confidence"
@@ -223,9 +274,26 @@ struct ClaudeRecognitionService: MachineRecognitionService {
         if let w = weight, !(w > 0 && w < 2000) { weight = nil }
 
         let name = payload.machineName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let primary = MuscleGroup(lenient: payload.muscleGroup)
+        var secondary: [MuscleGroup] = []
+        for raw in payload.secondaryMuscleGroups ?? [] {
+            let group = MuscleGroup(lenient: raw)
+            if group != primary, group != .other, !secondary.contains(group) { secondary.append(group) }
+        }
+        let alternatives: [RecognitionResult.Alternative] = (payload.alternatives ?? []).compactMap { alt in
+            guard let altName = alt.machineName?.trimmingCharacters(in: .whitespacesAndNewlines), !altName.isEmpty,
+                  altName.caseInsensitiveCompare(name ?? "") != .orderedSame else { return nil }
+            return RecognitionResult.Alternative(machineName: altName, muscleGroup: MuscleGroup(lenient: alt.muscleGroup))
+        }
+        var perSide = payload.perSideWeight
+        if let p = perSide, !(p > 0 && p < 1000) { perSide = nil }
         return RecognitionResult(
             machineName: (name?.isEmpty == false ? name! : "Unknown"),
-            muscleGroup: MuscleGroup(lenient: payload.muscleGroup),
+            muscleGroup: primary,
+            secondaryMuscles: Array(secondary.prefix(3)),
+            alternatives: Array(alternatives.prefix(3)),
+            twoSided: payload.twoSided ?? false,
+            perSideWeight: perSide,
             weight: weight,
             unit: payload.unit.flatMap { WeightUnit(rawValue: $0.lowercased()) },
             machineConfidence: clamp(payload.machineConfidence),
