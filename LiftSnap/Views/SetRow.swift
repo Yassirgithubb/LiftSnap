@@ -11,9 +11,19 @@ struct SetRow: View {
                 Text(set.exercise?.name ?? "Unknown exercise")
                     .font(.headline)
                     .lineLimit(1)
-                Text(set.date, format: .dateTime.hour().minute())
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    if set.isDropSet {
+                        Text("DROP")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .foregroundStyle(Color.brandInk)
+                            .background(Color.brand, in: Capsule())
+                    }
+                    Text(set.date, format: .dateTime.hour().minute())
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
@@ -32,6 +42,7 @@ struct SetRow: View {
             }
         }
         .padding(.vertical, 2)
+        .padding(.leading, set.isDropSet ? 20 : 0)
     }
 
     @ViewBuilder

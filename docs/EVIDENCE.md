@@ -60,6 +60,28 @@ When you snap a machine you've used before, the review screen shows a plan from 
 session: go up if you reached the top of your rep range at your target effort, otherwise keep the
 weight and add a rep (double progression, built on Plotkin 2022 and ACSM 2009).
 
+### Which muscles a set counts for
+
+Each movement credits muscle parts from training studies that measured growth (MRI or
+ultrasound), not just muscle activity: 1 set where the part is a main target, ½ where trials
+measured real but smaller growth, 0 where they found little or none. Counting indirect sets at
+about half fit the hypertrophy data best (Pelland 2024).
+
+- Squats grew the quads, adductors and glutes but not the hamstrings or the rectus femoris
+  (Kubo 2019, Plotkin 2023), so those get 0. Leg extensions are what credit the rectus femoris.
+- Hip thrusts grew the glutes as much as squats, but barely the quads or adductors (Plotkin 2023).
+- Bench press grew the lateral triceps head but not the long head (Brandão 2020): outer heads ½,
+  long head 0. Overhead extensions grew the long head about 1.4× more than pushdowns, and
+  pushdowns still grew every head (Maeo 2023).
+- Lat pulldowns grew the elbow flexors about as much as curls in untrained men (Gentil 2015):
+  biceps ½.
+- Incline vs flat pressing shifts work between the upper and lower chest (Cabral 2022, muscle
+  activity only, so weaker evidence).
+- Seated leg curls grew the hamstrings more than lying ones (Maeo 2021).
+- Drop sets grew muscle as much as normal sets in about half to a third of the time
+  (Sødal 2023, 6 studies, 142 people). A drop counts as part of the set before it, not as an
+  extra set, which is the conservative reading.
+
 ## Honest limits
 
 - Most trials last 6–16 weeks and use young, often untrained people. Long-term and

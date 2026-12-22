@@ -106,6 +106,54 @@ struct EvidenceSource: Identifiable {
             size: "Expert consensus",
             finding: "Short rest (about 1 minute or less) for muscular endurance; load increases of about 2–10 % when the target reps are exceeded.",
             url: nil),
+        EvidenceSource(
+            tag: "Kubo 2019",
+            citation: "Kubo K, Ikebukuro T, Yata H. Effects of squat training with different depths on lower limb muscle volumes. Eur J Appl Physiol, 2019.",
+            size: "17 men, 10 weeks, MRI",
+            finding: "Full squats grew the quads (except the rectus femoris), adductors and glutes; half squats grew them less. Neither grew the hamstrings.",
+            url: "https://link.springer.com/doi/10.1007/s00421-019-04181-y"),
+        EvidenceSource(
+            tag: "Plotkin 2023",
+            citation: "Plotkin DL et al. Hip thrust and back squat training elicit similar gluteus muscle hypertrophy and transfer similarly to the deadlift. Front Physiol, 2023.",
+            size: "34 untrained adults, 9 weeks, MRI",
+            finding: "Hip thrusts and squats grew the glutes about equally. Squats also grew the quads and adductors; hip thrusts barely did. Neither grew the hamstrings much.",
+            url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10593473/"),
+        EvidenceSource(
+            tag: "Brandão 2020",
+            citation: "Brandão L et al. Varying the Order of Combinations of Single- and Multi-Joint Exercises Differentially Affects Resistance Training Adaptations. J Strength Cond Res, 2020.",
+            size: "50 men, 10 weeks, MRI",
+            finding: "Bench press grew the lateral triceps head but not the long head; triceps extensions grew the long head. Doing both grew all three heads.",
+            url: "https://pubmed.ncbi.nlm.nih.gov/32149887/"),
+        EvidenceSource(
+            tag: "Gentil 2015",
+            citation: "Gentil P, Soares S, Bottaro M. Single vs. Multi-Joint Resistance Exercises: Effects on Muscle Strength and Hypertrophy. Asian J Sports Med, 2015.",
+            size: "29 untrained men, 10 weeks",
+            finding: "Lat pulldowns alone grew the elbow flexors about as much as biceps curls alone (about 6 %).",
+            url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4592763"),
+        EvidenceSource(
+            tag: "Maeo 2023",
+            citation: "Maeo S et al. Triceps brachii hypertrophy is substantially greater after elbow extension training performed in the overhead versus neutral arm position. Eur J Sport Sci, 2023.",
+            size: "21 adults, 12 weeks, one arm each way, MRI",
+            finding: "Overhead extensions grew the long head about 1.4× as much as pushdowns (+28.5 % vs +19.6 %) and the other heads more too. Pushdowns still grew every head.",
+            url: "https://informahealthcare.com/doi/full/10.1080/17461391.2022.2100279"),
+        EvidenceSource(
+            tag: "Maeo 2021",
+            citation: "Maeo S et al. Greater Hamstrings Muscle Hypertrophy but Similar Damage Protection after Training at Long versus Short Muscle Lengths. Med Sci Sports Exerc, 2021.",
+            size: "Young adults, 12 weeks, MRI",
+            finding: "Seated leg curls (hamstrings stretched) grew the hamstrings more than lying leg curls.",
+            url: "https://pubmed.ncbi.nlm.nih.gov/33009197/"),
+        EvidenceSource(
+            tag: "Cabral 2022",
+            citation: "Cabral HV, de Souza LML, de Oliveira LF, Vieira TM. Non-uniform excitation of the pectoralis major muscle during flat and inclined bench press exercises. Scand J Med Sci Sports, 2022.",
+            size: "Electromyography study (muscle activity, not growth)",
+            finding: "Incline pressing worked the upper (clavicular) chest more; flat pressing worked the lower (sternal) chest more. Activity is weaker evidence than measured growth.",
+            url: "https://pubmed.ncbi.nlm.nih.gov/34644424/"),
+        EvidenceSource(
+            tag: "Sødal 2023",
+            citation: "Sødal LK, Kristiansen E, Larsen S, van den Tillaar R. Effects of Drop Sets on Skeletal Muscle Hypertrophy: A Systematic Review and Meta-analysis. Sports Med Open, 2023.",
+            size: "6 studies, 142 participants",
+            finding: "Drop sets grew muscle as much as normal sets, in about half to a third of the time.",
+            url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10390395/"),
     ]
 
     static func find(_ tag: String) -> EvidenceSource? { all.first { $0.tag == tag } }

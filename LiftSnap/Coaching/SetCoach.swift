@@ -34,14 +34,17 @@ struct CoachReason: Equatable, Identifiable {
     var evidence: EvidenceLevel
     /// Short source tags matching docs/EVIDENCE.md, e.g. "ACSM 2026".
     var sources: [String]
+    /// The same point in a few plain words, shown first. `text` is the detail behind a tap.
+    var short: String = ""
     var id: String { text }
+    var headline: String { short.isEmpty ? text : short }
 }
 
 struct CoachSuggestion: Equatable {
     enum Action: Equatable {
         /// Do another set at `nextWeight`.
         case nextSet
-        /// Planned sets for this exercise are done; `nextWeight` is for next session.
+        /// The planned sets are done. Another set is fine; `nextWeight` is for it (or next time).
         case exerciseDone
     }
 
@@ -56,6 +59,8 @@ struct CoachSuggestion: Equatable {
     var setsPerExercise: Int
     var headline: String
     var detail: String
+    /// One plain sentence on why, before any research detail.
+    var why: String
     var reasons: [CoachReason]
     var volumeNote: String?
     var needsRIR: Bool
@@ -115,7 +120,8 @@ enum SetCoach {
             reasons.append(CoachReason(
                 text: "That set was in your target zone (\(p.repRange.lowerBound)–\(p.repRange.upperBound) reps, \(rirText(p.rirRange)) left), so keep the weight.",
                 evidence: .moderate,
-                sources: ["Nuzzo 2024", "ACSM 2026"]))
+                sources: ["Nuzzo 2024", "ACSM 2026"],
+                short: "Right in your target zone, so keep the weight."))
         } else {
             let raw = equivalentWeight(weight: set.weight, reps: set.reps, rir: rir,
                                        targetReps: p.targetReps, targetRIR: p.targetRIR, bias: personal)
@@ -131,20 +137,23 @@ enum SetCoach {
                         ? "The right increase is smaller than one step on this machine, so keep the weight and add 1–2 reps instead. Adding reps grows muscle as well as adding weight does."
                         : "Slightly too hard, but less than one weight step. Keep the weight and stop a rep earlier.",
                     evidence: .limited,
-                    sources: ["Plotkin 2022"]))
+                    sources: ["Plotkin 2022"],
+                    short: tooEasy ? "Too small a jump for this machine: add a rep or two instead." : "A bit hard: same weight, stop a rep earlier."))
             } else {
                 reasons.append(CoachReason(
                     text: tooEasy
                         ? "You had more in the tank than your target, so the weight goes up. The change is estimated from how many reps people can do at each % of their max."
                         : "That was harder than your target, so the weight comes down to keep you in the zone.",
                     evidence: .moderate,
-                    sources: ["Nuzzo 2024"]))
+                    sources: ["Nuzzo 2024"],
+                    short: tooEasy ? "You had reps left over, so go heavier." : "That was too hard, so go lighter."))
             }
             if p.targetReps + p.targetRIR > 15 {
                 reasons.append(CoachReason(
                     text: "For sets over about 15 reps the reps-to-weight link is less precise, so treat the number as a starting point.",
                     evidence: .limited,
-                    sources: ["Nuzzo 2024"]))
+                    sources: ["Nuzzo 2024"],
+                    short: "High reps: treat the weight as a rough guide."))
             }
         }
 
@@ -153,21 +162,24 @@ enum SetCoach {
             reasons.append(CoachReason(
                 text: "Personalised: across \(context.biasSamples) of your sets you usually get about \(n) \(personal > 0 ? "more" : "fewer") rep\(n == 1 ? "" : "s") on your next set than the research average predicts, so weight changes are tuned to you.",
                 evidence: .moderate,
-                sources: ["Your history", "Nuzzo 2024"]))
+                sources: ["Your history", "Nuzzo 2024"],
+                short: "Tuned to you: you usually get \(n) \(personal > 0 ? "more" : "fewer") rep\(n == 1 ? "" : "s") than average."))
         }
 
         if context.plateau {
             reasons.append(CoachReason(
                 text: "Plateau: your estimated max here hasn't improved in 3 sessions. Adding 1–2 weekly sets for this muscle is the best-supported fix; changing the rep range for a few weeks or a lighter week may also help.",
                 evidence: .moderate,
-                sources: ["Pelland 2024", "Your history"]))
+                sources: ["Pelland 2024", "Your history"],
+                short: "Stuck for 3 sessions: add 1–2 sets a week for this muscle."))
         }
 
         if needsRIR {
             reasons.append(CoachReason(
                 text: "Log how many reps you had left (reps in reserve) to get weight changes. People misjudge this by about 1 rep on average, which is close enough.",
                 evidence: .moderate,
-                sources: ["Halperin 2022"]))
+                sources: ["Halperin 2022"],
+                short: "Log reps left in the tank to get weight advice."))
         }
 
         // 2. Effort target.
@@ -185,22 +197,19 @@ enum SetCoach {
 
         let change = next - set.weight
         let unit = set.unitSymbol
+        let n = context.setsOfExerciseToday
         let headline: String
         let detail: String
+        let verb = change > 0 ? "Go up to" : (change < 0 ? "Go down to" : "Stay at")
         if done {
-            headline = "Done: \(context.setsOfExerciseToday) of \(p.setsPerExercise) sets"
-            if change > 0 {
-                detail = "Next time start at \(next.weightString) \(unit) for \(p.repRange.lowerBound)–\(p.repRange.upperBound) reps."
-            } else if change < 0 {
-                detail = "Next time start at \(next.weightString) \(unit)."
-            } else {
-                detail = "Next time keep \(next.weightString) \(unit) and aim for 1 more rep."
-            }
+            // Never assume you stop here: say the plan is met and still give the next weight.
+            headline = "\(n) set\(n == 1 ? "" : "s") done: plan met"
+            detail = "Another set? \(verb) \(next.weightString) \(unit) for \(p.repRange.lowerBound)–\(p.repRange.upperBound) reps. Each extra set adds a little less."
         } else {
-            let verb = change > 0 ? "Go up to" : (change < 0 ? "Go down to" : "Stay at")
             headline = "\(verb) \(next.weightString) \(unit)"
-            detail = "Set \(context.setsOfExerciseToday + 1) of \(p.setsPerExercise): \(p.repRange.lowerBound)–\(p.repRange.upperBound) reps, stop with \(rirText(p.rirRange)) left."
+            detail = "Set \(n + 1): \(p.repRange.lowerBound)–\(p.repRange.upperBound) reps, stop with \(rirText(p.rirRange)) left."
         }
+        let why = reasons.first?.headline ?? ""
 
         return CoachSuggestion(
             action: done ? .exerciseDone : .nextSet,
@@ -214,6 +223,7 @@ enum SetCoach {
             setsPerExercise: p.setsPerExercise,
             headline: headline,
             detail: detail,
+            why: why,
             reasons: reasons,
             volumeNote: volumeNote,
             needsRIR: needsRIR
@@ -245,18 +255,21 @@ enum SetCoach {
             return CoachReason(
                 text: "For strength, how close you go to failure barely matters, so stopping with \(rirText(p.rirRange)) left costs nothing and keeps fatigue down. Heavy loads (about 80 % of your max or more) build strength best.",
                 evidence: .strong,
-                sources: ["Robinson 2024", "Lopez 2021", "ACSM 2026"])
+                sources: ["Robinson 2024", "Lopez 2021", "ACSM 2026"],
+                short: "Strength: lift heavy, no need to grind to failure.")
         }
         if p.repRange.lowerBound >= 15 {
             return CoachReason(
                 text: "Lighter, higher-rep sets taken close to failure train muscular endurance. The evidence that light loads beat moderate loads for endurance is weaker than for strength or size.",
                 evidence: .limited,
-                sources: ["Schoenfeld 2021"])
+                sources: ["Schoenfeld 2021"],
+                short: "Endurance: lighter weight, take sets close to failure.")
         }
         return CoachReason(
             text: "Muscle growth is similar anywhere from about 30 % to 100 % of your max if sets end close to failure. Stopping with \(rirText(p.rirRange)) left is enough; going all the way to failure adds little.",
             evidence: .strong,
-            sources: ["ACSM 2026", "Lopez 2021", "Robinson 2024", "Refalo 2023"])
+            sources: ["ACSM 2026", "Lopez 2021", "Robinson 2024", "Refalo 2023"],
+            short: "Stop \(rirText(p.rirRange)) before failure: same growth, less fatigue.")
     }
 
     private static func setsReason(_ p: Prescription) -> CoachReason {
@@ -264,12 +277,14 @@ enum SetCoach {
             return CoachReason(
                 text: "\(p.setsPerExercise) sets per exercise: strength gains level off after about 2–3 sets per session. Training each muscle more often in the week helps strength more than extra sets.",
                 evidence: .moderate,
-                sources: ["ACSM 2026", "Remmert 2025", "Pelland 2024"])
+                sources: ["ACSM 2026", "Remmert 2025", "Pelland 2024"],
+                short: "\(p.setsPerExercise) sets is the sweet spot; more adds little for strength.")
         }
         return CoachReason(
             text: "\(p.setsPerExercise) sets per exercise. More weekly sets mean more growth, with smaller gains for each extra set.",
             evidence: .strong,
-            sources: ["Pelland 2024", "Schoenfeld 2017"])
+            sources: ["Pelland 2024", "Schoenfeld 2017"],
+            short: "Plan: \(p.setsPerExercise) sets. More sets = more growth, with shrinking returns.")
     }
 
     private static func restReason(_ p: Prescription) -> CoachReason {
@@ -277,14 +292,14 @@ enum SetCoach {
         let text = "Rest \(minutesText(lo))–\(minutesText(hi)) min."
         if p.repRange.upperBound <= 6 {
             return CoachReason(text: text + " Longer rest may help strength a little, but the trials are small and uncertain.",
-                               evidence: .limited, sources: ["Grgic 2018", "Men 2026"])
+                               evidence: .limited, sources: ["Grgic 2018", "Men 2026"], short: text)
         }
         if p.repRange.lowerBound >= 15 {
             return CoachReason(text: text + " Short rest is the usual advice for endurance; there's little trial data on it.",
-                               evidence: .limited, sources: ["ACSM 2009"])
+                               evidence: .limited, sources: ["ACSM 2009"], short: text)
         }
         return CoachReason(text: text + " Resting more than 60 s gives slightly more growth; beyond 90 s there's no clear extra benefit.",
-                           evidence: .moderate, sources: ["Singer 2024"])
+                           evidence: .moderate, sources: ["Singer 2024"], short: text)
     }
 
     private static func volumeNote(context c: CoachContext, prescription p: Prescription, reasons: inout [CoachReason]) -> String? {
@@ -295,14 +310,16 @@ enum SetCoach {
             reasons.append(CoachReason(
                 text: "Aim for at least \(weekly) hard sets per muscle per week, split over \(p.sessionsPerMusclePerWeek) or more sessions.",
                 evidence: .strong,
-                sources: ["ACSM 2026", "Schoenfeld 2017", "Pelland 2024"]))
+                sources: ["ACSM 2026", "Schoenfeld 2017", "Pelland 2024"],
+                short: "Goal: \(weekly)+ hard sets per muscle each week."))
         }
         if let cap = p.sessionSetsPerMuscleCap, c.setsOfMuscleToday >= Double(cap) {
             notes.append("\(setCount(c.setsOfMuscleToday)) \(c.muscleName.lowercased()) sets today: extra sets add little now")
             reasons.append(CoachReason(
                 text: "Beyond about \(cap) sets for one muscle in a session, extra growth was too small to detect. Spread the rest over the week.",
                 evidence: .moderate,
-                sources: ["Remmert 2025"]))
+                sources: ["Remmert 2025"],
+                short: "Enough for this muscle today: more sets add little now."))
         }
         return notes.isEmpty ? nil : notes.joined(separator: " · ")
     }

@@ -44,6 +44,10 @@ struct ReviewView: View {
                     choicesSection
                 }
 
+                if let last = model.lastTime {
+                    LastTimeSection(lastTime: last, twoSided: model.twoSided, onUse: model.useSuggestedStart)
+                }
+
                 exerciseSection
                 setSection
 
@@ -163,19 +167,9 @@ struct ReviewView: View {
                     Label(group.displayName, systemImage: group.symbol).tag(group)
                 }
             }
-            .onChange(of: model.muscleGroup) { _, main in model.secondaryMuscles.remove(main) }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Also works").font(.subheadline).foregroundStyle(.secondary)
-                FlowLayout(spacing: 6) {
-                    ForEach(MuscleGroup.allCases.filter { $0 != model.muscleGroup && $0 != .other }) { group in
-                        Chip(title: group.displayName, selected: model.secondaryMuscles.contains(group)) {
-                            model.toggleSecondary(group)
-                        }
-                    }
-                }
-            }
-            .padding(.vertical, 4)
+            MovementPicker(selection: Binding(get: { model.effectivePattern }, set: { model.pattern = $0 }),
+                           fallback: model.muscleGroup)
 
             TextField("Setup notes (seat 4, pin 2…)", text: $model.setupNotes, axis: .vertical)
                 .font(.callout)

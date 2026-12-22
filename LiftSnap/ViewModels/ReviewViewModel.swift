@@ -44,7 +44,8 @@ final class ReviewViewModel {
 
     var machineName = ""
     var muscleGroup: MuscleGroup = .other
-    var secondaryMuscles: Set<MuscleGroup> = []
+    /// The movement, which decides which muscle parts the set counts for. nil = guess from the name.
+    var pattern: MovementPattern?
     /// Per side when `twoSided`, otherwise the total.
     var weight: Double = 0
     var twoSided = false
@@ -56,6 +57,8 @@ final class ReviewViewModel {
     var weightConfidence: Double = 1
     var notes = ""
     var plan: String?
+    /// Your last session on this exercise, when it's one you've done before.
+    var lastTime: CoachAdapter.LastTime?
     var fromGymMemory = false
     var sessionText = ""
     /// Shown as "Which one is it?" when the exercise is ambiguous.
@@ -164,7 +167,7 @@ final class ReviewViewModel {
         } else {
             machineName = result.machineName == "Unknown" ? "" : result.machineName
             muscleGroup = result.muscleGroup
-            secondaryMuscles = Set(result.secondaryMuscles)
+            pattern = result.movement
             machineConfidence = result.machineConfidence
         }
         if let resultUnit = result.unit { unit = resultUnit }
@@ -208,7 +211,7 @@ final class ReviewViewModel {
     func choose(_ exercise: Exercise, allSets: [SetRecord]) {
         machineName = exercise.name
         muscleGroup = exercise.muscleGroup
-        secondaryMuscles = Set(exercise.secondaryMuscles)
+        pattern = exercise.pattern
         setupNotes = exercise.setupNotes
         twoSided = exercise.isTwoSided
         if let last = exercise.latestSet {
@@ -217,7 +220,21 @@ final class ReviewViewModel {
             if let lastReps = last.reps { reps = lastReps }
         }
         plan = CoachAdapter.plan(for: exercise, allSets: allSets, now: media.date)
+        let inSession = SessionGrouping.openSession(exercise.sets, date: \.date, now: media.date) != nil
+        lastTime = inSession ? nil : CoachAdapter.lastTime(for: exercise, now: media.date)
+        if lastTime != nil { plan = nil }
         machineConfidence = 1
+    }
+
+    /// The movement shown and saved: the one picked, else a guess from the name.
+    var effectivePattern: MovementPattern? { pattern ?? MovementPattern.guess(name: trimmedName) }
+
+    /// Use the weight the coach suggests from last time.
+    func useSuggestedStart() {
+        guard let start = lastTime?.startWeight else { return }
+        weight = twoSided ? start / 2 : start
+        if let u = lastTime?.unit { unit = u }
+        weightConfidence = 1
     }
 
     /// The user tapped one of the "Which one is it?" options.
@@ -231,15 +248,12 @@ final class ReviewViewModel {
         } else {
             machineName = choice.name
             muscleGroup = choice.muscleGroup
+            pattern = MovementPattern.guess(name: choice.name)
             plan = nil
+            lastTime = nil
         }
         machineConfidence = 1
         choices = []
-    }
-
-    func toggleSecondary(_ group: MuscleGroup) {
-        guard group != muscleGroup else { return }
-        if secondaryMuscles.contains(group) { secondaryMuscles.remove(group) } else { secondaryMuscles.insert(group) }
     }
 
     /// Switching two-sided keeps the total the same.
@@ -262,7 +276,7 @@ final class ReviewViewModel {
             exercise = Exercise(name: name, muscleGroup: muscleGroup, machineName: name)
             context.insert(exercise)
         }
-        exercise.secondaryMuscles = Array(secondaryMuscles)
+        if let chosen = effectivePattern { exercise.pattern = chosen }
         exercise.isTwoSided = twoSided
         exercise.setupNotes = setupNotes.trimmingCharacters(in: .whitespacesAndNewlines)
         GymMemory.remember(photoPrints, for: exercise)

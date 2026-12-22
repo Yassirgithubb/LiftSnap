@@ -50,6 +50,8 @@ check(s.nextWeight == 40 && s.reasons.contains { $0.sources.contains("Plotkin 20
 // Planned sets done.
 s = SetCoach.suggest(after: CoachSet(weight: 50, unitSymbol: "kg", reps: 15, rir: 4), context: context(sets: 3), prescription: hyp)
 check(s.action == .exerciseDone && s.nextWeight == 55, "after 3 sets: done, next time 55 (got \(s.action), \(s.nextWeight))")
+check(s.headline.contains("plan met") && s.detail.contains("Another set?"), "done keeps going: \(s.headline) / \(s.detail)")
+check(!s.why.isEmpty, "a plain one-line why")
 
 // Missing RIR: asks for it and keeps weight when reps are in range.
 s = SetCoach.suggest(after: CoachSet(weight: 50, unitSymbol: "kg", reps: 10, rir: nil), context: context(), prescription: hyp)
@@ -102,6 +104,23 @@ check(tuned.nextWeight >= plain.nextWeight && tuned.reasons.contains { $0.text.h
 check(PersonalModel.isPlateau(sessionBests: [100, 104, 105, 105, 104.5]), "flat for 3 sessions is a plateau")
 check(!PersonalModel.isPlateau(sessionBests: [100, 104, 105, 107, 108]), "still improving is not a plateau")
 check(!PersonalModel.isPlateau(sessionBests: [100, 100, 100]), "too few sessions is not a plateau")
+
+
+// Movements and muscle-part credit.
+check(MovementPattern.guess(name: "Seated Leg Curl") == .legCurl, "leg curl guessed")
+check(MovementPattern.guess(name: "Chest Press Machine") == .flatPress, "chest press machine is a flat press, not a pulldown")
+check(MovementPattern.guess(name: "Incline Chest Press") == .inclinePress, "incline press guessed")
+check(MovementPattern.guess(name: "Lat Pulldown") == .pulldown, "pulldown guessed")
+check(MovementPattern.guess(name: "Leg Press") == .legPress, "leg press guessed")
+check(MovementPattern.guess(name: "Hip Abductor") == .hipAbduction, "abductor guessed")
+check(MovementPattern.guess(name: "Overhead Triceps Extension") == .overheadTricepsExtension, "overhead triceps guessed")
+let squat = MovementPattern.squat.credit.credits
+check((squat[.hamstrings] ?? 0) == 0 && (squat[.rectusFemoris] ?? 0) == 0 && squat[.quads] == 1, "squats don't credit hamstrings (Kubo 2019)")
+let bench = MovementPattern.flatPress.credit.credits
+check((bench[.tricepsLong] ?? 0) == 0 && bench[.tricepsOuter] == 0.5, "bench credits outer triceps only (Brandão 2020)")
+check(MuscleCredit.groupCredit(bench, .triceps) == 0.5 && MuscleCredit.groupCredit(bench, .legs) == 0, "group credit")
+check(MovementPattern.allCases.allSatisfy { p in p.credit.credits.values.contains(1) && MuscleCredit.groupCredit(p.credit.credits, p.group) == 1 },
+      "every movement fully credits its own group")
 
 // "Finish session" splits sessions even inside the 2-hour window.
 let f0 = Date(timeIntervalSince1970: 1_000_000)

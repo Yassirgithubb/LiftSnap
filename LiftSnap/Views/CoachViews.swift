@@ -1,30 +1,44 @@
 import SwiftUI
 
-/// The card shown after a set: next weight, reps, effort, rest timer and the reasons.
+/// The card shown after a set: what to do next in one line, the key numbers as chips,
+/// one plain sentence on why, and the research one tap away.
 struct SuggestionCard: View {
     let suggestion: CoachSuggestion
     let setDate: Date
     var onAddRIR: (() -> Void)?
+    @State private var showResearch = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: suggestion.action == .exerciseDone ? "checkmark.seal.fill" : icon)
                     .foregroundStyle(.tint)
                 Text(suggestion.headline)
                     .font(.title3.bold())
             }
-            Text(suggestion.detail)
-                .font(.subheadline)
 
-            if suggestion.action == .nextSet {
-                restTimer
+            if suggestion.action == .exerciseDone {
+                Text(suggestion.detail).font(.subheadline)
+            }
+
+            FlowLayout(spacing: 6) {
+                if suggestion.action == .nextSet { restChip }
+                InfoChip(systemImage: "repeat", text: "\(suggestion.repRange.lowerBound)–\(suggestion.repRange.upperBound) reps")
+                InfoChip(systemImage: "gauge.with.dots.needle.67percent", text: "\(SetCoach.rirText(suggestion.rirRange)) left")
+            }
+
+            if !suggestion.why.isEmpty {
+                Label(suggestion.why, systemImage: "lightbulb.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .labelStyle(TintedIconLabelStyle())
             }
 
             if let note = suggestion.volumeNote {
                 Label(note, systemImage: "chart.bar.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .labelStyle(TintedIconLabelStyle())
             }
 
             if suggestion.needsRIR, let onAddRIR {
@@ -32,17 +46,18 @@ struct SuggestionCard: View {
                     .font(.subheadline)
             }
 
-            DisclosureGroup("Why") {
-                VStack(alignment: .leading, spacing: 10) {
+            DisclosureGroup(isExpanded: $showResearch) {
+                VStack(alignment: .leading, spacing: 12) {
                     ForEach(suggestion.reasons) { reason in
                         ReasonRow(reason: reason)
                     }
-                    NavigationLink("All the research") { EvidenceView() }
+                    NavigationLink("All the studies") { EvidenceView() }
                         .font(.footnote)
                 }
-                .padding(.top, 6)
+                .padding(.top, 8)
+            } label: {
+                Text("Why, in research terms").font(.subheadline)
             }
-            .font(.subheadline)
         }
         .padding(.vertical, 4)
     }
@@ -53,45 +68,82 @@ struct SuggestionCard: View {
         return "equal.circle.fill"
     }
 
-    @ViewBuilder
-    private var restTimer: some View {
+    private var restChip: some View {
         let lo = setDate.addingTimeInterval(TimeInterval(suggestion.restSeconds.lowerBound))
-        let hi = setDate.addingTimeInterval(TimeInterval(suggestion.restSeconds.upperBound))
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            HStack(spacing: 6) {
-                Image(systemName: "timer")
-                if context.date < lo {
-                    Text("Rest ") + Text(timerInterval: context.date...lo, countsDown: true) + Text(" more")
-                } else if context.date < hi {
-                    Text("Ready when you are")
-                } else {
-                    Text("Rested")
-                }
+        return TimelineView(.periodic(from: .now, by: 1)) { context in
+            if context.date < lo {
+                InfoChip(systemImage: "timer", text: "Rest " + Duration.seconds(lo.timeIntervalSince(context.date).rounded(.up)).formatted(.time(pattern: .minuteSecond)),
+                         color: .orange)
+            } else {
+                InfoChip(systemImage: "checkmark", text: "Rested, go", color: .green)
             }
-            .font(.subheadline.monospacedDigit())
-            .foregroundStyle(context.date < lo ? Color.orange : Color.green)
         }
     }
 }
 
-struct ReasonRow: View {
-    let reason: CoachReason
+/// Small rounded chip with an icon: "8–12 reps", "Rest 1:20".
+struct InfoChip: View {
+    let systemImage: String
+    let text: String
+    var color: Color = .primary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(reason.text)
-                .font(.footnote)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                Text(reason.evidence.label)
-                    .font(.caption2.bold())
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(color.opacity(0.15), in: Capsule())
-                    .foregroundStyle(color)
-                Text(reason.sources.joined(separator: ", "))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+        Label(text, systemImage: systemImage)
+            .font(.footnote.weight(.semibold).monospacedDigit())
+            .foregroundStyle(color)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color.primary.opacity(0.08), in: Capsule())
+    }
+}
+
+struct TintedIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            configuration.icon.foregroundStyle(.tint)
+            configuration.title
+        }
+    }
+}
+
+/// One reason: the plain version first; tap for the detail and the studies.
+struct ReasonRow: View {
+    let reason: CoachReason
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.snappy) { expanded.toggle() }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle().fill(color).frame(width: 8, height: 8)
+                    Text(reason.headline)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                VStack(alignment: .leading, spacing: 4) {
+                    if reason.text != reason.headline {
+                        Text(reason.text).font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text(reason.evidence.label + (reason.sources.isEmpty ? "" : " · " + reason.sources.joined(separator: ", ")))
+                        .font(.caption2)
+                        .foregroundStyle(color)
+                }
+                .padding(.leading, 16)
+                .transition(.opacity)
             }
         }
     }

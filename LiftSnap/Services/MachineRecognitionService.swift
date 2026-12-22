@@ -8,7 +8,8 @@ struct RecognitionResult: Equatable {
 
     var machineName: String
     var muscleGroup: MuscleGroup
-    var secondaryMuscles: [MuscleGroup] = []
+    /// The movement, which decides how sets count for each muscle part.
+    var movement: MovementPattern?
     /// Other exercises the photo could be, when the model isn't sure.
     var alternatives: [Alternative] = []
     /// Load split evenly over two sides (plate-loaded, barbell).

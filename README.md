@@ -31,12 +31,21 @@ This is version 0.1, the foundation. More features come later.
   adjust with the − and + and save. No photo needed.
 - **Not sure which machine?** You get the likely options to pick from, plus "Something else".
 - **Plate-loaded machines**: weigh one side and the app doubles it for the total.
-- **Several muscles per exercise**: the main muscle counts a full set, muscles it also works count
-  half a set in your weekly volume.
+- **Muscle parts, credited from research**: each movement (chest press, incline press, squat…)
+  counts 1 set for the parts it mainly grows, ½ where trials measured real growth, and 0 where
+  they found little (squats don't count for hamstrings, bench press doesn't count for the triceps
+  long head). See [docs/EVIDENCE.md](docs/EVIDENCE.md).
+- **Last time**: snap a machine you've used and you see every set from last time plus the weight
+  to use today, one tap to fill it in.
+- **Drop sets**: in "Next set", switch to Drop set; it's prefilled about 22 % lighter and counts as
+  part of the set before it.
+- **Zoom**: 0.5× / 1× / 2× buttons and pinch to zoom, so a whole machine fits in the photo.
 - **Add by hand**: log a set without a photo, from the camera or the session screen.
 - **Finish session** shows a summary (time, sets, volume, personal records) where you can still fix,
   delete or add sets before closing it.
-- **Body**: a rotating, see-through body lights up the muscles you trained in the last 7 days.
+- **Body**: a rotating, see-through anatomical body (male or female) lights up the 23 muscle parts
+  you trained in the last 7 days. The body mesh is the CC0 MakeHuman base mesh; regenerate it with
+  `python3 tools/body/build_body.py`.
 
 Recognition uses the Claude API (vision). Photos are resized to 1024 px and JPEG-compressed
 (quality 0.7) before upload. Everything else stays on the phone (SwiftData).

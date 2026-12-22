@@ -118,3 +118,92 @@ struct FlowLayout: Layout {
         }
     }
 }
+
+/// "Counts for: Mid chest 1 · Upper chest ½ …": how one set of a movement is credited.
+struct CreditChips: View {
+    let credits: [MuscleRegion: Double]
+
+    var body: some View {
+        let ordered = MuscleRegion.allCases.filter { (credits[$0] ?? 0) > 0 }
+            .sorted { (credits[$0] ?? 0) > (credits[$1] ?? 0) }
+        FlowLayout(spacing: 6) {
+            ForEach(ordered) { region in
+                let full = (credits[region] ?? 0) >= 1
+                Text("\(region.displayName) \(full ? "1" : "½")")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .foregroundStyle(full ? Color.brandInk : Color.brand)
+                    .background(full ? Color.brand : Color.brand.opacity(0.15), in: Capsule())
+            }
+        }
+    }
+}
+
+/// Pick the movement; shows which muscle parts each set counts for and why.
+struct MovementPicker: View {
+    @Binding var selection: MovementPattern?
+    var fallback: MuscleGroup
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Movement", selection: $selection) {
+                Text("Not sure").tag(MovementPattern?.none)
+                ForEach(MovementPattern.allCases) { pattern in
+                    Text(pattern.displayName).tag(Optional(pattern))
+                }
+            }
+            .pickerStyle(.menu)
+            Text("Each set counts for").font(.caption).foregroundStyle(.secondary)
+            CreditChips(credits: MuscleCredit.credits(pattern: selection, group: fallback))
+            if let selection {
+                Text(selection.credit.note
+                     + (selection.credit.sources.isEmpty ? "" : " (" + selection.credit.sources.joined(separator: ", ") + ")"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Pick the movement so sets count for the right muscle parts.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// "Last time · Thu 18 Dec: 50×10, 50×9, 45×12 · go up to 52.5 kg [Use]".
+struct LastTimeSection: View {
+    let lastTime: CoachAdapter.LastTime
+    var twoSided = false
+    let onUse: () -> Void
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                FlowLayout(spacing: 6) {
+                    ForEach(lastTime.sets) { set in
+                        Text(set.isDropSet ? "↳ \(set.weight.weightString)×\(set.reps ?? 0)" : "\(set.weight.weightString)×\(set.reps ?? 0)")
+                            .font(.subheadline.monospacedDigit().weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.primary.opacity(set.isDropSet ? 0.04 : 0.08), in: Capsule())
+                    }
+                }
+                Label(lastTime.advice, systemImage: "sparkles")
+                    .font(.callout)
+                    .labelStyle(TintedIconLabelStyle())
+                if let start = lastTime.startWeight {
+                    Button(action: onUse) {
+                        Text("Use \(start.weightString) \(lastTime.unit.rawValue)" + (twoSided ? " (\((start / 2).weightString) a side)" : ""))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(BrandButtonStyle())
+                }
+            }
+            .padding(.vertical, 4)
+        } header: {
+            Text("Last time · \(lastTime.date.formatted(.dateTime.weekday(.wide).day().month())) · \(lastTime.workingSets) set\(lastTime.workingSets == 1 ? "" : "s")")
+        }
+    }
+}

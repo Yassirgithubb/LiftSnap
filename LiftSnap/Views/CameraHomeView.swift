@@ -24,6 +24,7 @@ struct CameraHomeView: View {
     /// Bumped when a session may have been finished, so the session pill refreshes.
     @State private var breaksVersion = 0
     @State private var flash = false
+    @State private var pinchStart: Double?
 
     private var prescription: Prescription { Prescription.make(goal: goal, experience: experience) }
 
@@ -53,6 +54,7 @@ struct CameraHomeView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 Spacer()
+                if camera.state == .running { zoomControl }
                 if isProcessing {
                     ProgressView("Preparing clip…").tint(.white).foregroundStyle(.white)
                 } else {
@@ -112,6 +114,14 @@ struct CameraHomeView: View {
         switch camera.state {
         case .running, .idle:
             CameraPreview(session: camera.session)
+                .gesture(
+                    MagnifyGesture()
+                        .onChanged { value in
+                            if pinchStart == nil { pinchStart = camera.zoom }
+                            camera.setZoom((pinchStart ?? 1) * value.magnification)
+                        }
+                        .onEnded { _ in pinchStart = nil }
+                )
         case .denied:
             placeholder(icon: "camera.fill",
                         text: "LiftSnap needs the camera to snap your sets.",
@@ -132,6 +142,35 @@ struct CameraHomeView: View {
             Button(button, action: action).buttonStyle(BrandButtonStyle())
         }
         .padding(40)
+    }
+
+    /// 0.5× · 1× · 2×, like the Camera app. Pinch anywhere for anything in between.
+    private var zoomControl: some View {
+        let stops = (camera.minZoom < 0.99 ? [camera.minZoom] : []) + [1, 2].filter { $0 <= camera.maxZoom }
+        let nearest = stops.min { abs($0 - camera.zoom) < abs($1 - camera.zoom) } ?? 1
+        return HStack(spacing: 6) {
+            ForEach(stops, id: \.self) { stop in
+                let active = stop == nearest
+                Button {
+                    camera.setZoom(stop, animated: true)
+                } label: {
+                    Text(active ? Self.zoomText(camera.zoom) + "×" : Self.zoomText(stop))
+                        .font(.system(size: active ? 13 : 11, weight: .bold).monospacedDigit())
+                        .foregroundStyle(active ? Color.brand : .white)
+                        .frame(width: active ? 40 : 32, height: active ? 40 : 32)
+                        .background(.black.opacity(0.45), in: Circle())
+                }
+                .accessibilityLabel("Zoom \(Self.zoomText(stop)) times")
+            }
+        }
+        .padding(5)
+        .background(.ultraThinMaterial.opacity(0.6), in: Capsule())
+        .animation(.snappy, value: nearest)
+    }
+
+    static func zoomText(_ value: Double) -> String {
+        if value < 1 { return String(format: "%.1f", value).replacingOccurrences(of: "0.", with: ".") }
+        return value.rounded() == value ? String(Int(value)) : String(format: "%.1f", value)
     }
 
     private var topBar: some View {

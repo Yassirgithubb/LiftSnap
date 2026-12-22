@@ -26,19 +26,30 @@ enum CoachAdapter {
             .filter { !$0.isEmpty }
     }
 
-    /// Sets for a muscle: 1 per set where it's the main muscle, 0.5 where it helps
-    /// ("fractional" counting, which fit hypertrophy best in Remmert 2025).
+    /// Sets for a muscle group, using research-based credit per exercise (1, 0.5 or 0;
+    /// see MuscleMap). A drop set counts as part of the set before it, not as a new set.
     static func fractionalSets(_ sets: [SetRecord], _ group: MuscleGroup) -> Double {
-        sets.reduce(0) { $0 + ($1.exercise?.setWeight(for: group) ?? 0) }
+        sets.reduce(0) { $0 + ($1.isDropSet ? 0 : ($1.exercise?.setWeight(for: group) ?? 0)) }
     }
 
-    /// Fractional sets per muscle over the last 7 days.
+    /// Credited sets per muscle group over the last 7 days.
     static func weeklyVolume(_ sets: [SetRecord], now: Date = .now) -> [MuscleGroup: Double] {
         let recent = sets.filter { $0.date > now.addingTimeInterval(-7 * 24 * 3600) }
         var result: [MuscleGroup: Double] = [:]
         for group in MuscleGroup.allCases {
             let value = fractionalSets(recent, group)
             if value > 0 { result[group] = value }
+        }
+        return result
+    }
+
+    /// Credited sets per muscle part over the last 7 days, for the body.
+    static func weeklyRegionVolume(_ sets: [SetRecord], now: Date = .now) -> [MuscleRegion: Double] {
+        var result: [MuscleRegion: Double] = [:]
+        for set in sets where !set.isDropSet && set.date > now.addingTimeInterval(-7 * 24 * 3600) {
+            for (region, credit) in set.exercise?.credits ?? [:] where credit > 0 {
+                result[region, default: 0] += credit
+            }
         }
         return result
     }
@@ -58,19 +69,24 @@ enum CoachAdapter {
     /// Suggestion shown right after `set` was logged. `allSets` is your whole history.
     static func suggestion(after set: SetRecord, allSets: [SetRecord],
                            prescription: Prescription = AppSettings.prescription) -> CoachSuggestion? {
-        guard let input = coachSet(set), let exercise = set.exercise else { return nil }
+        guard let exercise = set.exercise else { return nil }
         let upToNow = allSets.filter { $0.date <= set.date }
         let weekStart = set.date.addingTimeInterval(-7 * 24 * 3600)
         let session = SessionGrouping.group(upToNow, date: \.date).first?.items ?? [set]
+        // After a drop set, plan the next set from the full set it dropped from.
+        let base = set.isDropSet
+            ? session.last { $0.exercise == exercise && !$0.isDropSet && $0.date <= set.date } ?? set
+            : set
+        guard let input = coachSet(base) else { return nil }
         let group = exercise.muscleGroup
         let bias = personalBias(allSets: upToNow)
 
         let context = CoachContext(
-            setsOfExerciseToday: session.filter { $0.exercise == exercise }.count,
+            setsOfExerciseToday: session.filter { $0.exercise == exercise && !$0.isDropSet }.count,
             setsOfMuscleToday: fractionalSets(session, group),
             setsOfMuscleThisWeek: fractionalSets(upToNow.filter { $0.date > weekStart }, group),
             muscleName: group.displayName,
-            increment: increment(for: exercise, unit: set.unit),
+            increment: increment(for: exercise, unit: base.unit),
             repBias: bias.bias,
             biasSamples: bias.samples,
             plateau: isPlateau(exercise, prescription: prescription)
@@ -78,39 +94,62 @@ enum CoachAdapter {
         return SetCoach.suggest(after: input, context: context, prescription: prescription)
     }
 
-    /// One-line plan for the next set of `exercise`, for the review screen.
-    static func plan(for exercise: Exercise, allSets: [SetRecord],
-                     prescription: Prescription = AppSettings.prescription, now: Date = .now) -> String? {
-        let range = "\(prescription.repRange.lowerBound)–\(prescription.repRange.upperBound) reps"
+    /// What you did on this exercise in your last session before the current one.
+    struct LastTime {
+        var date: Date
+        /// Oldest first, drops included.
+        var sets: [SetRecord]
+        var workingSets: Int
+        /// Weight to start with today, from your best set last time.
+        var startWeight: Double?
+        var unit: WeightUnit
+        var advice: String
+    }
+
+    static func lastTime(for exercise: Exercise, prescription: Prescription = AppSettings.prescription,
+                         now: Date = .now) -> LastTime? {
         let sessions = SessionGrouping.group(exercise.sets, date: \.date)
         let open = sessions.first.flatMap {
             SessionGrouping.continues(sessionStart: $0.start, lastSet: $0.end, next: now, breaks: SessionBreaks.all) ? $0 : nil
         }
+        guard let previous = sessions.first(where: { open == nil || $0.start != open!.start }),
+              let last = previous.items.last else { return nil }
+        let working = previous.items.filter { !$0.isDropSet }
+        let range = "\(prescription.repRange.lowerBound)–\(prescription.repRange.upperBound) reps"
+        let unit = last.unit
+        guard let best = working.max(by: { e1RM($0, prescription) < e1RM($1, prescription) }),
+              let input = coachSet(best) else {
+            return LastTime(date: previous.start, sets: previous.items, workingSets: working.count,
+                            startWeight: last.weight, unit: unit, advice: "Start where you left off.")
+        }
+        let start = SetCoach.startingWeight(from: input, prescription: prescription,
+                                            increment: increment(for: exercise, unit: best.unit))
+        var advice: String
+        if start > best.weight {
+            advice = "You beat your target last time, so go up to \(start.weightString) \(unit.rawValue) for \(range)."
+        } else if start < best.weight {
+            advice = "Last time was too hard, so start at \(start.weightString) \(unit.rawValue) for \(range)."
+        } else {
+            advice = "Keep \(start.weightString) \(unit.rawValue) and try to beat \(best.reps ?? 0) reps."
+        }
+        if isPlateau(exercise, prescription: prescription) {
+            advice += " No progress in 3 sessions: add 1–2 sets a week for this muscle or change the rep range."
+        }
+        return LastTime(date: previous.start, sets: previous.items, workingSets: working.count,
+                        startWeight: start, unit: unit, advice: advice)
+    }
 
-        if let open, let last = open.items.last,
+    /// One-line plan for the next set of `exercise`, for the review screen.
+    static func plan(for exercise: Exercise, allSets: [SetRecord],
+                     prescription: Prescription = AppSettings.prescription, now: Date = .now) -> String? {
+        let sessions = SessionGrouping.group(exercise.sets, date: \.date)
+        if let open = sessions.first,
+           SessionGrouping.continues(sessionStart: open.start, lastSet: open.end, next: now, breaks: SessionBreaks.all),
+           let last = open.items.last,
            let suggestion = suggestion(after: last, allSets: allSets, prescription: prescription) {
             return "\(suggestion.headline). \(suggestion.detail)"
         }
-
-        // New session: start from the best set of the last session on this machine.
-        guard let previous = sessions.first(where: { open == nil || $0.start != open!.start }),
-              let best = previous.items.max(by: { e1RM($0, prescription) < e1RM($1, prescription) }),
-              let input = coachSet(best) else { return nil }
-        let start = SetCoach.startingWeight(from: input, prescription: prescription,
-                                            increment: increment(for: exercise, unit: best.unit))
-        let unit = best.unit.rawValue
-        var text = "Best set last time: \(best.summary)."
-        if start > best.weight {
-            text += " Go up to \(start.weightString) \(unit) for \(range)."
-        } else if start < best.weight {
-            text += " Start at \(start.weightString) \(unit) for \(range)."
-        } else {
-            text += " Stay at \(start.weightString) \(unit) and aim for one more rep."
-        }
-        if isPlateau(exercise, prescription: prescription) {
-            text += " Plateau: no progress in 3 sessions, so add 1–2 weekly sets for this muscle or try a new rep range."
-        }
-        return text
+        return lastTime(for: exercise, prescription: prescription, now: now)?.advice
     }
 
     private static func e1RM(_ set: SetRecord, _ p: Prescription) -> Double {

@@ -117,9 +117,10 @@ struct ClaudeRecognitionService: MachineRecognitionService {
     muscle_group: the primary muscle group the machine trains. One of: chest, back, shoulders, \
     biceps, triceps, legs, glutes, core, other.
 
-    secondary_muscle_groups: other groups from the same list that the exercise clearly works too \
-    (e.g. a chest press also works triceps and shoulders; a leg press also works glutes). At most \
-    3, possibly empty. Never repeat muscle_group.
+    movement: the movement pattern, which the app uses to credit each muscle part from research. \
+    One of: \(MovementPattern.allCases.map(\.rawValue).joined(separator: ", ")), or "other" if none fits. \
+    For example flatPress for a chest press, inclinePress for an incline press, pulldown for a lat \
+    pulldown, legCurl for any leg curl, hipHinge for a deadlift.
 
     alternatives: if the photo could reasonably be more than one exercise (for example a cable \
     station, a multi-purpose machine, an adjustable bench, or a machine seen from an unclear \
@@ -163,12 +164,12 @@ struct ClaudeRecognitionService: MachineRecognitionService {
     static let resultSchema: [String: Any] = [
         "type": "object",
         "additionalProperties": false,
-        "required": ["machine_name", "muscle_group", "secondary_muscle_groups", "alternatives", "two_sided",
+        "required": ["machine_name", "muscle_group", "movement", "alternatives", "two_sided",
                      "weight", "per_side_weight", "unit", "machine_confidence", "weight_confidence", "notes"],
         "properties": [
             "machine_name": ["type": "string"],
             "muscle_group": muscleEnum,
-            "secondary_muscle_groups": ["type": "array", "items": muscleEnum],
+            "movement": ["type": "string", "enum": MovementPattern.allCases.map(\.rawValue) + ["other"]],
             "alternatives": [
                 "type": "array",
                 "items": [
@@ -232,7 +233,7 @@ struct ClaudeRecognitionService: MachineRecognitionService {
     private struct Payload: Decodable {
         var machineName: String?
         var muscleGroup: String?
-        var secondaryMuscleGroups: [String]?
+        var movement: String?
         var alternatives: [AlternativePayload]?
         var twoSided: Bool?
         var perSideWeight: Double?
@@ -245,7 +246,7 @@ struct ClaudeRecognitionService: MachineRecognitionService {
         enum CodingKeys: String, CodingKey {
             case machineName = "machine_name"
             case muscleGroup = "muscle_group"
-            case secondaryMuscleGroups = "secondary_muscle_groups"
+            case movement
             case alternatives
             case twoSided = "two_sided"
             case perSideWeight = "per_side_weight"
@@ -275,11 +276,6 @@ struct ClaudeRecognitionService: MachineRecognitionService {
 
         let name = payload.machineName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let primary = MuscleGroup(lenient: payload.muscleGroup)
-        var secondary: [MuscleGroup] = []
-        for raw in payload.secondaryMuscleGroups ?? [] {
-            let group = MuscleGroup(lenient: raw)
-            if group != primary, group != .other, !secondary.contains(group) { secondary.append(group) }
-        }
         let alternatives: [RecognitionResult.Alternative] = (payload.alternatives ?? []).compactMap { alt in
             guard let altName = alt.machineName?.trimmingCharacters(in: .whitespacesAndNewlines), !altName.isEmpty,
                   altName.caseInsensitiveCompare(name ?? "") != .orderedSame else { return nil }
@@ -290,7 +286,7 @@ struct ClaudeRecognitionService: MachineRecognitionService {
         return RecognitionResult(
             machineName: (name?.isEmpty == false ? name! : "Unknown"),
             muscleGroup: primary,
-            secondaryMuscles: Array(secondary.prefix(3)),
+            movement: payload.movement.flatMap(MovementPattern.init(rawValue:)),
             alternatives: Array(alternatives.prefix(3)),
             twoSided: payload.twoSided ?? false,
             perSideWeight: perSide,

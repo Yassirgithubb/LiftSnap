@@ -16,8 +16,10 @@ final class Exercise {
     var setupNotes: String = ""
     /// Archived Vision feature prints: what this machine looks like (gym memory).
     @Attribute(.externalStorage) var featurePrintData: Data?
-    /// Other muscle groups this exercise works (raw values). Counted as half sets.
+    /// Older versions stored helper muscles here. Superseded by `pattern`, kept so old data loads.
     var secondaryMusclesRaw: [String] = []
+    /// The movement (e.g. "inclinePress"), which decides which muscle parts each set counts for.
+    var patternRaw: String?
     /// Plate-loaded / two-sided: the weight you enter is per side and is doubled.
     var isTwoSided: Bool = false
 
@@ -41,10 +43,19 @@ final class Exercise {
         set { secondaryMusclesRaw = newValue.filter { $0 != muscleGroup }.map(\.rawValue) }
     }
 
-    /// 1 for the primary muscle, 0.5 for secondary muscles, 0 otherwise.
+    /// The movement, as chosen or recognised, else guessed from the name.
+    var pattern: MovementPattern? {
+        get { patternRaw.flatMap(MovementPattern.init(rawValue:)) ?? MovementPattern.guess(name: name) }
+        set { patternRaw = newValue?.rawValue }
+    }
+
+    /// How much one set counts for each muscle part (research-based, see MuscleMap).
+    var credits: [MuscleRegion: Double] { MuscleCredit.credits(pattern: pattern, group: muscleGroup) }
+
+    /// One set's credit for a whole muscle group: 1, 0.5 or 0.
     func setWeight(for group: MuscleGroup) -> Double {
         if group == muscleGroup { return 1 }
-        return secondaryMuscles.contains(group) ? 0.5 : 0
+        return MuscleCredit.groupCredit(credits, group)
     }
 
     var latestSet: SetRecord? {
