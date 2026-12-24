@@ -17,12 +17,17 @@ struct BodyProgressView: View {
     var body: some View {
         let volume = CoachAdapter.weeklyVolume(sets)
         let regions = CoachAdapter.weeklyRegionVolume(sets)
+        let recovering = CoachAdapter.recovering(sets)
         let trained = MuscleGroup.allCases.filter { $0 != .other && (volume[$0] ?? 0) > 0 }.count
+        // A part lights up while it's recovering and clears once its rest time has passed.
+        let glow: [MuscleRegion: Double] = recovering.reduce(into: [:]) { result, entry in
+            result[entry.key] = max(0.3, min(1, (regions[entry.key] ?? 0) / target))
+        }
 
         VStack(spacing: 16) {
             ZStack(alignment: .bottom) {
                 RadialGradient(colors: [Color.brand.opacity(0.14), .clear], center: .center, startRadius: 10, endRadius: 240)
-                BodyFigureView(intensity: regions.mapValues { min(1, $0 / target) }, style: style)
+                BodyFigureView(intensity: glow, style: style)
                 HStack {
                     Text("Drag to turn").font(.caption2).foregroundStyle(.secondary)
                     Spacer()
@@ -40,8 +45,8 @@ struct BodyProgressView: View {
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Last 7 days").font(.headline)
-                    Text("\(trained) of 8 muscle groups trained · goal \(Int(target)) sets each")
+                    Text("Lit up: still recovering").font(.headline)
+                    Text("\(trained) of 8 muscle groups trained in 7 days · goal \(Int(target)) sets each")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -50,12 +55,13 @@ struct BodyProgressView: View {
 
             VStack(spacing: 12) {
                 ForEach(MuscleGroup.allCases.filter { $0 != .other }) { group in
-                    groupRow(group, value: volume[group] ?? 0, regions: regions)
+                    groupRow(group, value: volume[group] ?? 0, regions: regions,
+                             readyAt: MuscleRegion.of(group).compactMap { recovering[$0]?.readyAt }.max())
                 }
             }
 
             if !compact {
-                Text("Each exercise counts for the muscle parts that trials show it grows: 1 set where it's a main target, ½ where it measurably helps, 0 where it barely grows. A drop set counts as part of the set before it. Tap a muscle for its parts.")
+                Text("A muscle part lights up after you train it and clears once it has recovered: 2 days for upper body, 3 for legs, glutes and lower back, one more after sets to failure (Morán-Navarro 2017). Bars count the last 7 days. Helper muscles count only the share of growth a study measured, otherwise 0. Tap a muscle for its parts.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,7 +70,7 @@ struct BodyProgressView: View {
     }
 
     @ViewBuilder
-    private func groupRow(_ group: MuscleGroup, value: Double, regions: [MuscleRegion: Double]) -> some View {
+    private func groupRow(_ group: MuscleGroup, value: Double, regions: [MuscleRegion: Double], readyAt: Date?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
                 withAnimation(.snappy) { expanded = expanded == group ? nil : group }
@@ -73,7 +79,14 @@ struct BodyProgressView: View {
                     Image(systemName: group.symbol)
                         .frame(width: 22)
                         .foregroundStyle(value > 0 ? Color.brand : .secondary)
-                    Text(group.displayName).font(.subheadline).frame(width: 76, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(group.displayName).font(.subheadline)
+                        Text(readyAt.map { "Ready " + Self.readyText($0) } ?? (value > 0 ? "Ready" : "Not trained"))
+                            .font(.caption2)
+                            .foregroundStyle(readyAt == nil ? Color.secondary : Color.orange)
+                            .lineLimit(1)
+                    }
+                    .frame(width: 92, alignment: .leading)
                     bar(value)
                     Text(SetCoach.setCount(value))
                         .font(.subheadline.monospacedDigit())
@@ -108,6 +121,14 @@ struct BodyProgressView: View {
                 .transition(.opacity)
             }
         }
+    }
+
+    static func readyText(_ date: Date) -> String {
+        let calendar = Calendar.current
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if calendar.isDateInToday(date) { return "today \(time)" }
+        if calendar.isDateInTomorrow(date) { return "tomorrow \(time)" }
+        return date.formatted(.dateTime.weekday(.abbreviated)) + " " + time
     }
 
     private func bar(_ value: Double, height: CGFloat = 8) -> some View {

@@ -154,6 +154,42 @@ struct EvidenceSource: Identifiable {
             size: "6 studies, 142 participants",
             finding: "Drop sets grew muscle as much as normal sets, in about half to a third of the time.",
             url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10390395/"),
+        EvidenceSource(
+            tag: "Chaves 2020",
+            citation: "Chaves SFN, Rocha-Júnior VA, et al. Effects of Horizontal and Incline Bench Press on Neuromuscular Adaptations in Untrained Young Men. Int J Exerc Sci, 2020.",
+            size: "47 untrained men, 8 weeks, ultrasound",
+            finding: "Upper chest thickness grew about 62 % with incline bench vs 32 % with flat bench; middle and lower chest grew at least as much with incline (55–58 % vs 43–46 %).",
+            url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7449336"),
+        EvidenceSource(
+            tag: "Pinto 2025",
+            citation: "Pinto MD, Ughini C, Nunes JP, Cadore EL, Pinto RS. Pec deck training, 1 vs 3 sets. J Strength Cond Res, 2025.",
+            size: "15 untrained men, 12 weeks, ultrasound",
+            finding: "The pec deck grew the upper (clavicular) and lower (sternocostal) chest about equally, 17–21 %, with 1 or 3 sets.",
+            url: "https://pubmed.ncbi.nlm.nih.gov/40266636/"),
+        EvidenceSource(
+            tag: "Morán-Navarro 2017",
+            citation: "Morán-Navarro R et al. Time course of recovery following resistance training leading or not to failure. Eur J Appl Physiol, 2017.",
+            size: "10 trained men, bench press and squat, tested up to 72 h",
+            finding: "Without failure, performance recovered within 24–48 h; sets to failure slowed recovery.",
+            url: "https://pubmed.ncbi.nlm.nih.gov/28965198/"),
+        EvidenceSource(
+            tag: "J Hum Kinet 2024",
+            citation: "The Importance of Recovery in Resistance Training Microcycle Construction. J Hum Kinet, 2024.",
+            size: "Systematic review of 24 studies",
+            finding: "Lower-body, multi-joint, eccentric and failure training need the longest recovery between sessions.",
+            url: "https://pubmed.ncbi.nlm.nih.gov/38689583/"),
+        EvidenceSource(
+            tag: "Frankenfield 2005",
+            citation: "Frankenfield D, Roth-Yousey L, Compher C. Comparison of predictive equations for resting metabolic rate in healthy nonobese and obese adults: a systematic review. J Am Diet Assoc, 2005.",
+            size: "Systematic review",
+            finding: "Mifflin-St Jeor was the most accurate common equation for resting calories.",
+            url: nil),
+        EvidenceSource(
+            tag: "Morton 2018",
+            citation: "Morton RW et al. A systematic review, meta-analysis and meta-regression of the effect of protein supplementation on resistance training-induced gains in muscle mass and strength. Br J Sports Med, 2018.",
+            size: "49 trials, 1,863 participants",
+            finding: "Extra protein stopped adding muscle at about 1.6 g per kg of body weight per day.",
+            url: nil),
     ]
 
     static func find(_ tag: String) -> EvidenceSource? { all.first { $0.tag == tag } }

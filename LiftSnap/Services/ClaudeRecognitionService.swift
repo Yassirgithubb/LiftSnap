@@ -74,9 +74,10 @@ struct ClaudeRecognitionService: MachineRecognitionService {
         var text = jpegs.count > 1
             ? "These are \(jpegs.count) frames from a short video of the machine I just used. Use whichever frame shows the weight most clearly."
             : "Here is the photo of the machine I just used."
-        let names = knownMachines.prefix(80)
-        if !names.isEmpty {
-            text += " Machines I've logged before: \(names.joined(separator: "; ")). If this is one of them, use exactly that name."
+        let names = Self.allowedNames(knownMachines)
+        text += " Allowed exercise names: \(names.joined(separator: "; "))."
+        if !knownMachines.isEmpty {
+            text += " I've logged these before: \(knownMachines.prefix(80).joined(separator: "; "))."
         }
         content.append(["type": "text", "text": text + " Return the JSON."])
 
@@ -88,7 +89,7 @@ struct ClaudeRecognitionService: MachineRecognitionService {
                 "effort": "medium",
                 "format": [
                     "type": "json_schema",
-                    "schema": Self.resultSchema,
+                    "schema": Self.resultSchema(names: Self.allowedNames(knownMachines)),
                 ],
             ],
             "messages": [
@@ -110,9 +111,9 @@ struct ClaudeRecognitionService: MachineRecognitionService {
     clip of it, in which case you get a few frames. Look at the image(s) and fill in the JSON \
     fields:
 
-    machine_name: the common name of the exercise or machine, in Title Case, e.g. "Chest Press", \
-    "Lat Pulldown", "Leg Press", "Seated Cable Row", "Leg Extension", "Pec Deck". Use the name \
-    printed on the machine's placard if one is visible. Do not include the brand.
+    machine_name: which exercise this is, chosen EXACTLY from the list of allowed names in the \
+    user's message (the app only accepts those, so the same exercise is never logged twice under \
+    different names). Pick the closest match; use "Unknown" only if no gym equipment is visible.
 
     muscle_group: the primary muscle group the machine trains. One of: chest, back, shoulders, \
     biceps, triceps, legs, glutes, core, other.
@@ -161,13 +162,23 @@ struct ClaudeRecognitionService: MachineRecognitionService {
         "enum": MuscleGroup.allCases.map(\.rawValue),
     ]
 
-    static let resultSchema: [String: Any] = [
+    /// Exercise names the model may answer with: the catalog plus your own older exercises.
+    static func allowedNames(_ knownMachines: [String]) -> [String] {
+        var names = ExerciseCatalog.names
+        for name in knownMachines where !names.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+            names.append(name)
+        }
+        return names + ["Unknown"]
+    }
+
+
+    static func resultSchema(names: [String]) -> [String: Any] { [
         "type": "object",
         "additionalProperties": false,
         "required": ["machine_name", "muscle_group", "movement", "alternatives", "two_sided",
                      "weight", "per_side_weight", "unit", "machine_confidence", "weight_confidence", "notes"],
         "properties": [
-            "machine_name": ["type": "string"],
+            "machine_name": ["type": "string", "enum": names],
             "muscle_group": muscleEnum,
             "movement": ["type": "string", "enum": MovementPattern.allCases.map(\.rawValue) + ["other"]],
             "alternatives": [
@@ -177,7 +188,7 @@ struct ClaudeRecognitionService: MachineRecognitionService {
                     "additionalProperties": false,
                     "required": ["machine_name", "muscle_group"],
                     "properties": [
-                        "machine_name": ["type": "string"],
+                        "machine_name": ["type": "string", "enum": names],
                         "muscle_group": muscleEnum,
                     ],
                 ],
@@ -190,7 +201,7 @@ struct ClaudeRecognitionService: MachineRecognitionService {
             "weight_confidence": ["type": "number"],
             "notes": ["type": "string"],
         ],
-    ]
+    ] }
 
     // MARK: - Response
 

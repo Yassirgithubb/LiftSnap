@@ -58,10 +58,10 @@ enum MuscleRegion: String, CaseIterable, Codable, Identifiable {
 
 /// How much one set of a movement counts for each muscle part.
 ///
-/// 1 = the muscle is a main target. 0.5 = trials measured real growth there, but less than
-/// from direct work. A muscle that is only "involved" (it works, but trials found little or
-/// no growth) gets nothing. Fractional counting with indirect sets at about half fit the
-/// hypertrophy data best (Pelland 2024).
+/// A main target counts 1 set. A helper muscle counts only what a training study measured:
+/// its growth from this movement divided by its growth from direct work in the same study
+/// (for example bench press grew total triceps 4.8 % vs 9.5 % from triceps extensions, so 0.51).
+/// Where no study measured growth in a helper muscle, it counts 0, however much it "works".
 struct MovementCredit {
     var credits: [MuscleRegion: Double]
     /// One plain sentence on what the research found, with its sources.
@@ -130,86 +130,82 @@ enum MovementPattern: String, CaseIterable, Codable, Identifiable {
     var credit: MovementCredit {
         switch self {
         case .flatPress:
-            MovementCredit(credits: [.midChest: 1, .lowerChest: 1, .upperChest: 0.5, .frontDelts: 0.5, .tricepsOuter: 0.5],
-                           note: "Flat pressing grows the middle and lower chest most. It also grew the outer triceps heads, but barely the long head.",
-                           sources: ["Brandão 2020", "Cabral 2022"])
+            MovementCredit(credits: [.midChest: 1, .lowerChest: 1, .upperChest: 0.51, .tricepsOuter: 0.51],
+                           note: "Flat bench grew the upper chest about half as much as incline bench did (32 % vs 62 %), and the triceps about half as much as triceps extensions (4.8 % vs 9.5 %, almost all in the outer heads). No study has measured front delt growth from pressing, so it counts 0.",
+                           sources: ["Chaves 2020", "Brandão 2020"])
         case .inclinePress:
-            MovementCredit(credits: [.upperChest: 1, .midChest: 0.5, .frontDelts: 0.5, .tricepsOuter: 0.5],
-                           note: "An incline shifts the work to the upper (clavicular) chest and front delts.",
-                           sources: ["Cabral 2022", "Brandão 2020"])
+            MovementCredit(credits: [.upperChest: 1, .midChest: 1, .lowerChest: 1, .tricepsOuter: 0.51],
+                           note: "Incline bench grew the upper chest twice as much as flat bench, and the middle and lower chest at least as much. Triceps credit comes from the bench press trial (same pressing motion).",
+                           sources: ["Chaves 2020", "Brandão 2020"])
         case .declinePress:
-            MovementCredit(credits: [.lowerChest: 1, .midChest: 0.5, .frontDelts: 0.5, .tricepsOuter: 0.5],
-                           note: "Decline pressing and dips favour the lower chest; the outer triceps heads help.",
-                           sources: ["Cabral 2022", "Brandão 2020"])
-        case .chestFly:
-            MovementCredit(credits: [.midChest: 1, .lowerChest: 0.5, .upperChest: 0.5],
-                           note: "Flyes isolate the chest; the arms stay straight, so triceps get nothing.",
-                           sources: ["Cabral 2022"])
-        case .shoulderPress:
-            MovementCredit(credits: [.frontDelts: 1, .sideDelts: 0.5, .tricepsOuter: 0.5],
-                           note: "Overhead pressing mostly trains the front delts, with real help from the side delts and outer triceps.",
+            MovementCredit(credits: [.lowerChest: 1, .midChest: 1, .tricepsOuter: 0.51],
+                           note: "Decline pressing and dips target the lower and middle chest. Triceps credit comes from the bench press trial; no study measured upper chest or delt growth here.",
                            sources: ["Brandão 2020"])
+        case .chestFly:
+            MovementCredit(credits: [.upperChest: 1, .midChest: 1, .lowerChest: 1],
+                           note: "The pec deck grew the upper and lower chest equally (about 17–21 %). Arms stay straight, so triceps get nothing.",
+                           sources: ["Pinto 2025"])
+        case .shoulderPress:
+            MovementCredit(credits: [.frontDelts: 1],
+                           note: "Shoulder presses target the front delts. No study has measured side delt or triceps growth from them, so those count 0.",
+                           sources: [])
         case .lateralRaise:
-            MovementCredit(credits: [.sideDelts: 1],
-                           note: "Lateral raises isolate the side delts.", sources: [])
+            MovementCredit(credits: [.sideDelts: 1], note: "Lateral raises isolate the side delts.", sources: [])
         case .rearDeltFly:
-            MovementCredit(credits: [.rearDelts: 1, .midBack: 0.5],
-                           note: "Rear delt work, with help from the mid back.", sources: [])
+            MovementCredit(credits: [.rearDelts: 1], note: "Rear delt work. Mid back growth hasn't been measured, so it counts 0.", sources: [])
         case .shrug:
             MovementCredit(credits: [.upperTraps: 1], note: "Shrugs isolate the upper traps.", sources: [])
         case .pulldown:
-            MovementCredit(credits: [.lats: 1, .midBack: 0.5, .biceps: 0.5],
-                           note: "Pulldowns train the lats. In a 10-week trial they grew the biceps about as much as curls did, so biceps get half a set.",
+            MovementCredit(credits: [.lats: 1, .biceps: 1],
+                           note: "Lat pulldowns alone grew the biceps as much as curls alone (6.1 % vs 5.8 %, untrained men), so biceps count fully. Mid back growth hasn't been measured.",
                            sources: ["Gentil 2015"])
         case .row:
-            MovementCredit(credits: [.midBack: 1, .lats: 1, .rearDelts: 0.5, .biceps: 0.5],
-                           note: "Rows train the mid back and lats, with real help from the rear delts and biceps.",
-                           sources: ["Gentil 2015"])
+            MovementCredit(credits: [.midBack: 1, .lats: 1],
+                           note: "Rows target the mid back and lats. No study has measured biceps or rear delt growth from rows, so those count 0.",
+                           sources: [])
         case .pullover:
             MovementCredit(credits: [.lats: 1], note: "Straight-arm work isolates the lats.", sources: [])
         case .bicepsCurl:
-            MovementCredit(credits: [.biceps: 1, .forearms: 0.5],
-                           note: "Curls train the biceps, with help from the forearm flexors.", sources: ["Gentil 2015"])
+            MovementCredit(credits: [.biceps: 1], note: "Curls target the biceps. Forearm growth hasn't been measured, so it counts 0.", sources: [])
         case .hammerCurl:
             MovementCredit(credits: [.biceps: 1, .forearms: 1],
-                           note: "A neutral grip shifts work to the brachioradialis in the forearm.", sources: [])
+                           note: "A neutral grip targets the brachioradialis (forearm) as well as the biceps.", sources: [])
         case .tricepsPushdown:
             MovementCredit(credits: [.tricepsOuter: 1, .tricepsLong: 1],
-                           note: "Pushdowns grew all three triceps heads in trials, overhead work a little more.",
+                           note: "Pushdowns grew all three triceps heads; overhead work grew them a little more.",
                            sources: ["Maeo 2023"])
         case .overheadTricepsExtension:
             MovementCredit(credits: [.tricepsLong: 1, .tricepsOuter: 1],
-                           note: "Overhead extensions grew the long head about 40 % more than pushdowns.",
-                           sources: ["Maeo 2023"])
+                           note: "Overhead and lying extensions grew the long head most (+17.5 % to +28.5 %).",
+                           sources: ["Maeo 2023", "Brandão 2020"])
         case .squat:
             MovementCredit(credits: [.quads: 1, .glutes: 1, .adductors: 1],
-                           note: "Deep squats grew the quads, glutes and inner thighs. They didn't grow the hamstrings or the rectus femoris.",
+                           note: "Deep squats grew the glutes (6.7 %) and inner thighs (6.2 %) as much as the quads (4.9 %), but not the hamstrings or the rectus femoris, which count 0.",
                            sources: ["Kubo 2019", "Plotkin 2023"])
         case .legPress:
-            MovementCredit(credits: [.quads: 1, .glutes: 0.5, .adductors: 0.5],
-                           note: "Leg presses train the quads; glutes and inner thighs help, hamstrings don't grow.",
-                           sources: ["Kubo 2019"])
+            MovementCredit(credits: [.quads: 1],
+                           note: "Leg presses target the quads. Glute and inner-thigh growth hasn't been measured for them, so those count 0.",
+                           sources: [])
         case .lunge:
-            MovementCredit(credits: [.quads: 1, .glutes: 1, .adductors: 0.5],
-                           note: "Lunges and split squats train the quads and glutes.", sources: ["Kubo 2019"])
+            MovementCredit(credits: [.quads: 1, .glutes: 1],
+                           note: "Lunges and split squats target the quads and glutes.", sources: [])
         case .legExtension:
             MovementCredit(credits: [.quads: 1, .rectusFemoris: 1],
-                           note: "Leg extensions are the best way to grow the rectus femoris, which squats miss.",
+                           note: "Leg extensions grow the rectus femoris, which squats miss.",
                            sources: ["Kubo 2019"])
         case .legCurl:
             MovementCredit(credits: [.hamstrings: 1],
                            note: "Leg curls isolate the hamstrings; seated curls grew them more than lying curls.",
                            sources: ["Maeo 2021"])
         case .hipHinge:
-            MovementCredit(credits: [.hamstrings: 1, .glutes: 1, .lowerBack: 0.5, .adductors: 0.5],
-                           note: "Hinges train the hamstrings and glutes, with help from the lower back.", sources: [])
+            MovementCredit(credits: [.hamstrings: 1, .glutes: 1],
+                           note: "Hinges target the hamstrings and glutes. Lower back growth hasn't been measured, so it counts 0.", sources: [])
         case .hipThrust:
             MovementCredit(credits: [.glutes: 1],
-                           note: "Hip thrusts grew the glutes as much as squats, but not the quads or inner thighs.",
+                           note: "Hip thrusts grew the glutes as much as squats, but the quads and inner thighs clearly less, so those count 0.",
                            sources: ["Plotkin 2023"])
         case .backExtension:
-            MovementCredit(credits: [.lowerBack: 1, .glutes: 0.5, .hamstrings: 0.5],
-                           note: "Back extensions train the lower back, glutes and hamstrings.", sources: [])
+            MovementCredit(credits: [.lowerBack: 1], note: "Back extensions target the lower back.", sources: [])
         case .hipAbduction:
             MovementCredit(credits: [.hipAbductors: 1], note: "Abduction trains the side glutes.", sources: [])
         case .hipAdduction:
@@ -219,7 +215,7 @@ enum MovementPattern: String, CaseIterable, Codable, Identifiable {
         case .crunch:
             MovementCredit(credits: [.abs: 1], note: "Crunches train the abs.", sources: [])
         case .obliqueTwist:
-            MovementCredit(credits: [.obliques: 1, .abs: 0.5], note: "Rotation and side bends train the obliques.", sources: [])
+            MovementCredit(credits: [.obliques: 1], note: "Rotation and side bends train the obliques.", sources: [])
         }
     }
 

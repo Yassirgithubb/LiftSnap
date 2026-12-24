@@ -11,17 +11,10 @@ struct ReviewView: View {
     @State private var saveError: String?
     @State private var frameIndex = 0
     @FocusState private var nameFocused: Bool
+    @State private var showPicker = false
 
     init(media: CapturedMedia) {
         _model = State(initialValue: ReviewViewModel(media: media))
-    }
-
-    /// Known exercises matching what's typed, for one-tap picking.
-    private var suggestions: [Exercise] {
-        let text = model.trimmedName
-        let pool = exercises.filter { $0.name.caseInsensitiveCompare(text) != .orderedSame }
-        guard !text.isEmpty else { return Array(pool.sorted { ($0.latestSet?.date ?? .distantPast) > ($1.latestSet?.date ?? .distantPast) }.prefix(8)) }
-        return Array(pool.filter { $0.name.localizedCaseInsensitiveContains(text) }.prefix(8))
     }
 
     var body: some View {
@@ -84,7 +77,13 @@ struct ReviewView: View {
             }
             .task {
                 await model.analyze(context: context)
-                if model.media.isManual && model.trimmedName.isEmpty { nameFocused = true }
+                if model.media.isManual && model.trimmedName.isEmpty { showPicker = true }
+                if !model.media.isManual && model.phase == .done && model.trimmedName.isEmpty && model.choices.isEmpty { showPicker = true }
+            }
+            .sheet(isPresented: $showPicker) {
+                ExercisePickerView(selected: model.trimmedName) { name in
+                    withAnimation { model.select(name, context: context) }
+                }
             }
             .alert("Couldn't save", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -119,10 +118,9 @@ struct ReviewView: View {
                     }
                 }
             }
-            Button("Something else: type it below") {
+            Button("Something else: choose from the list") {
                 model.choices = []
-                model.machineName = ""
-                nameFocused = true
+                showPicker = true
             }
             .font(.subheadline)
         } header: {
@@ -134,45 +132,53 @@ struct ReviewView: View {
 
     private var exerciseSection: some View {
         Section("Exercise") {
-            HStack {
-                TextField("Exercise, e.g. Chest Press", text: $model.machineName)
-                    .textInputAutocapitalization(.words)
-                    .focused($nameFocused)
-                    .font(.headline)
-                if model.fromGymMemory {
-                    Image(systemName: "brain.head.profile")
-                        .foregroundStyle(Color.brand)
-                        .accessibilityLabel("From your gym memory")
+            Button { showPicker = true } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: model.isListedName ? model.muscleGroup.symbol : "magnifyingglass")
+                        .font(.title3)
+                        .foregroundStyle(Color.brandInk)
+                        .frame(width: 40, height: 40)
+                        .background(Color.brand, in: RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.isListedName ? model.trimmedName : "Choose exercise")
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                        Text(model.isListedName ? "Tap to change" : "Pick from the list so nothing is logged twice")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if model.fromGymMemory {
+                        Image(systemName: "brain.head.profile")
+                            .foregroundStyle(Color.brand)
+                            .accessibilityLabel("From your gym memory")
+                    }
+                    if model.isMachineLowConfidence { checkBadge }
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                 }
-                if model.isMachineLowConfidence { checkBadge }
             }
             .lowConfidence(model.isMachineLowConfidence)
 
-            if !suggestions.isEmpty && (nameFocused || model.trimmedName.isEmpty) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(suggestions) { exercise in
-                            Chip(title: exercise.name, systemImage: exercise.muscleGroup.symbol) {
-                                model.choose(exercise, allSets: allSets)
-                                nameFocused = false
-                            }
+            if model.isListedName {
+                if ExerciseCatalog.find(model.trimmedName) != nil {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Each set counts for").font(.caption).foregroundStyle(.secondary)
+                        CreditChips(credits: MuscleCredit.credits(pattern: model.effectivePattern, group: model.muscleGroup))
+                        if let pattern = model.effectivePattern {
+                            Text(pattern.credit.note).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                }
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-            }
-
-            Picker("Main muscle", selection: $model.muscleGroup) {
-                ForEach(MuscleGroup.allCases) { group in
-                    Label(group.displayName, systemImage: group.symbol).tag(group)
+                    .padding(.vertical, 4)
+                } else {
+                    MovementPicker(selection: Binding(get: { model.effectivePattern }, set: { model.pattern = $0 }),
+                                   fallback: model.muscleGroup)
                 }
             }
-
-            MovementPicker(selection: Binding(get: { model.effectivePattern }, set: { model.pattern = $0 }),
-                           fallback: model.muscleGroup)
 
             TextField("Setup notes (seat 4, pin 2…)", text: $model.setupNotes, axis: .vertical)
                 .font(.callout)
+                .focused($nameFocused)
         }
         .disabled(model.phase == .analyzing)
     }

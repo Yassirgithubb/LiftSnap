@@ -6,6 +6,9 @@ enum AppSettings {
     static let goalKey = "trainingGoal"
     static let experienceKey = "experienceLevel"
     static let onboardedKey = "hasCompletedOnboarding"
+    static let calorieGoalKey = "dailyCalorieGoal"
+    static let proteinGoalKey = "dailyProteinGoal"
+    static let cameraModeKey = "cameraMode"
 
     static let defaultModel = "claude-opus-5-5"
 

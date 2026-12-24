@@ -7,6 +7,6 @@ struct LiftSnapApp: App {
         WindowGroup {
             RootView()
         }
-        .modelContainer(for: [Exercise.self, SetRecord.self])
+        .modelContainer(for: [Exercise.self, SetRecord.self, Meal.self, FoodItem.self])
     }
 }

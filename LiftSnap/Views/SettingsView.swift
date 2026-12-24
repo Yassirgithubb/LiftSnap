@@ -6,6 +6,9 @@ struct SettingsView: View {
 
     @AppStorage(AppSettings.goalKey) private var goal: TrainingGoal = .hypertrophy
     @AppStorage(AppSettings.experienceKey) private var experience: ExperienceLevel = .beginner
+    @AppStorage(AppSettings.calorieGoalKey) private var calorieGoal = 0
+    @AppStorage(AppSettings.proteinGoalKey) private var proteinGoal = 0
+    @State private var showGoals = false
 
     @Environment(\.dismiss) private var dismiss
     @State private var apiKeyInput = ""
@@ -66,6 +69,16 @@ struct SettingsView: View {
                     Text("Each photo is one request. Opus reads weight stacks best; Sonnet and Haiku are faster and cheaper.")
                 }
 
+                Section {
+                    Button { showGoals = true } label: {
+                        LabeledContent("Nutrition goals", value: calorieGoal > 0 ? "\(calorieGoal) kcal · \(proteinGoal) g protein" : "Not set")
+                    }
+                    .foregroundStyle(.primary)
+                    .sheet(isPresented: $showGoals) { NutritionGoalsView() }
+                } header: {
+                    Text("Food")
+                }
+
                 Section("Units") {
                     Picker("Default unit", selection: $defaultUnit) {
                         ForEach(WeightUnit.allCases) { Text($0.rawValue).tag($0) }
@@ -74,7 +87,7 @@ struct SettingsView: View {
                 }
 
                 Section("Privacy") {
-                    Text("Photos are sent to the Anthropic API only when you snap a set. Your sets and photos stay on this iPhone.")
+                    Text("Photos are sent to the Anthropic API only when you snap a set or a meal. Your sets, meals and photos stay on this iPhone.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

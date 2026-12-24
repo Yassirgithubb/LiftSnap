@@ -62,25 +62,40 @@ weight and add a rep (double progression, built on Plotkin 2022 and ACSM 2009).
 
 ### Which muscles a set counts for
 
-Each movement credits muscle parts from training studies that measured growth (MRI or
-ultrasound), not just muscle activity: 1 set where the part is a main target, ½ where trials
-measured real but smaller growth, 0 where they found little or none. Counting indirect sets at
-about half fit the hypertrophy data best (Pelland 2024).
+A main target counts 100 %. A helper muscle counts only what a training study measured: its
+growth from the exercise divided by its growth from direct work in the same study. Where no
+study has measured growth in a helper muscle, it counts 0 %, however much the muscle "works".
 
-- Squats grew the quads, adductors and glutes but not the hamstrings or the rectus femoris
-  (Kubo 2019, Plotkin 2023), so those get 0. Leg extensions are what credit the rectus femoris.
-- Hip thrusts grew the glutes as much as squats, but barely the quads or adductors (Plotkin 2023).
-- Bench press grew the lateral triceps head but not the long head (Brandão 2020): outer heads ½,
-  long head 0. Overhead extensions grew the long head about 1.4× more than pushdowns, and
-  pushdowns still grew every head (Maeo 2023).
-- Lat pulldowns grew the elbow flexors about as much as curls in untrained men (Gentil 2015):
-  biceps ½.
-- Incline vs flat pressing shifts work between the upper and lower chest (Cabral 2022, muscle
-  activity only, so weaker evidence).
-- Seated leg curls grew the hamstrings more than lying ones (Maeo 2021).
-- Drop sets grew muscle as much as normal sets in about half to a third of the time
-  (Sødal 2023, 6 studies, 142 people). A drop counts as part of the set before it, not as an
-  extra set, which is the conservative reading.
+- Flat bench grew the upper chest 32 % vs 62 % with incline bench (Chaves 2020): upper chest 51 %.
+  It grew total triceps 4.8 % vs 9.5 % with triceps extensions, almost all in the lateral head,
+  and the long head barely (Brandão 2020): outer heads 51 %, long head 0 %.
+- Incline bench grew the middle and lower chest at least as much as flat bench (Chaves 2020): 100 %.
+- The pec deck grew upper and lower chest equally (Pinto 2025): 100 % for all three parts.
+- Lat pulldowns grew the elbow flexors as much as curls, 6.1 % vs 5.8 % (Gentil 2015): biceps 100 %.
+- Squats grew glutes (6.7 %) and adductors (6.2 %) as much as quads (4.9 %), and not the
+  hamstrings or rectus femoris (Kubo 2019): 100 %, 100 %, 0 %, 0 %.
+- Hip thrusts grew the glutes like squats but the quads and adductors clearly less (Plotkin 2023):
+  quads and adductors 0 %.
+- No growth data yet, so 0 %: front delts from pressing, triceps and side delts from shoulder
+  presses, biceps and rear delts from rows, forearms from curls, lower back from hinges.
+- Drop sets grew muscle as much as normal sets in about half the time (Sødal 2023); a drop counts
+  as part of the set before it.
+
+### Recovery
+
+After bench press and squats, performance came back within 24–48 h when sets stopped short of
+failure, and later after sets to failure (Morán-Navarro 2017). Lower-body and multi-joint work
+needs the longest recovery (J Hum Kinet 2024, 24 studies). The body view clears a muscle part
+48 h after upper-body training, 72 h after legs, glutes or lower back, plus 24 h if a set that
+day went to failure.
+
+### Food
+
+Calorie targets use Mifflin-St Jeor (most accurate in Frankenfield 2005) × activity, −20 % to lose
+fat, +10 % to build muscle. Protein target 1.6 g/kg/day (Morton 2018, 49 trials). Photo estimates
+come from Claude, which lists each food with a cooked-weight portion, adds likely cooking oil,
+checks calories against macros, and asks when an unseen detail would change the total by more
+than about 15 %. Photo estimates are still estimates: weighing food is more accurate.
 
 ## Honest limits
 

@@ -16,6 +16,11 @@ struct CameraHomeView: View {
     @State private var isProcessing = false
     @State private var showSession = false
     @State private var showHistory = false
+    @State private var showFoodHistory = false
+    @State private var mealCapture: CapturedMedia?
+    @AppStorage(AppSettings.cameraModeKey) private var mode: CameraMode = .gym
+    @Query(sort: \Meal.date, order: .reverse) private var meals: [Meal]
+    @AppStorage(AppSettings.calorieGoalKey) private var calorieGoal = 0
     @State private var showSettings = false
     @State private var showLibrary = false
     @State private var pickerItem: PhotosPickerItem?
@@ -37,6 +42,7 @@ struct CameraHomeView: View {
 
     private var sheetOpen: Bool {
         capture != nil || showSession || showHistory || showSettings || nextSetOf != nil || showBody
+            || mealCapture != nil || showFoodHistory
     }
 
     var body: some View {
@@ -47,7 +53,7 @@ struct CameraHomeView: View {
 
             VStack(spacing: 12) {
                 topBar
-                if let last = lastSet,
+                if mode == .gym, let last = lastSet,
                    let suggestion = CoachAdapter.suggestion(after: last, allSets: allSets, prescription: prescription) {
                     CoachPill(suggestion: suggestion, setDate: last.date, exerciseName: last.exercise?.name ?? "")
                         .onTapGesture { showSession = true }
@@ -55,10 +61,11 @@ struct CameraHomeView: View {
                 }
                 Spacer()
                 if camera.state == .running { zoomControl }
+                modeSwitch
                 if isProcessing {
                     ProgressView("Preparing clip…").tint(.white).foregroundStyle(.white)
                 } else {
-                    Text(camera.isRecording ? "Recording, release to stop" : "Tap to snap · Hold for a video")
+                    Text(camera.isRecording ? "Recording, release to stop" : (mode == .food ? "Snap your plate from above" : "Tap to snap · Hold for a video"))
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.white.opacity(0.85))
                         .shadow(radius: 4)
@@ -93,6 +100,8 @@ struct CameraHomeView: View {
         }
         .sheet(isPresented: $showSession, onDismiss: { breaksVersion += 1 }) { SessionView() }
         .sheet(isPresented: $showHistory) { HistoryView() }
+        .sheet(isPresented: $showFoodHistory) { HistoryView(food: true) }
+        .sheet(item: $mealCapture) { media in MealReviewView(media: media) }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .photosPicker(isPresented: $showLibrary, selection: $pickerItem, matching: .images)
         .onChange(of: pickerItem) { _, item in
@@ -100,7 +109,7 @@ struct CameraHomeView: View {
             Task { @MainActor in
                 if let data = try? await item.loadTransferable(type: Data.self),
                    let image = UIImage(data: data) {
-                    capture = CapturedMedia(images: [image], isVideo: false, date: Self.photoDate(data) ?? .now)
+                    route(CapturedMedia(images: [image], isVideo: false, date: Self.photoDate(data) ?? .now))
                 }
                 pickerItem = nil
             }
@@ -177,7 +186,11 @@ struct CameraHomeView: View {
         HStack {
             GlassIconButton(systemImage: "clock.arrow.circlepath", label: "History") { showHistory = true }
             Spacer()
-            Button { showSession = true } label: { SessionPill(session: openSession) }
+            if mode == .food {
+                Button { showFoodHistory = true } label: { CaloriePill(meals: meals, goal: calorieGoal) }
+            } else {
+                Button { showSession = true } label: { SessionPill(session: openSession) }
+            }
             Spacer()
             GlassIconButton(systemImage: "gearshape.fill", label: "Settings") { showSettings = true }
         }
@@ -188,8 +201,8 @@ struct CameraHomeView: View {
         HStack {
             HStack(spacing: 12) {
                 GlassIconButton(systemImage: "photo.on.rectangle", label: "Choose from photo library") { showLibrary = true }
-                GlassIconButton(systemImage: "square.and.pencil", label: "Add a set by hand") {
-                    capture = .manual()
+                GlassIconButton(systemImage: "square.and.pencil", label: mode == .food ? "Add a meal by hand" : "Add a set by hand") {
+                    route(.manual())
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -204,6 +217,9 @@ struct CameraHomeView: View {
             .disabled(isProcessing)
 
             HStack(spacing: 12) {
+                if mode == .food {
+                    GlassIconButton(systemImage: "chart.pie.fill", label: "Today's food") { showFoodHistory = true }
+                } else {
                 GlassIconButton(systemImage: "figure.arms.open", label: "Body progress this week") { showBody = true }
                 Button { nextSetOf = lastSet } label: {
                     VStack(spacing: 2) {
@@ -218,6 +234,7 @@ struct CameraHomeView: View {
                 }
                 .disabled(lastSet == nil)
                 .accessibilityLabel("Next set of the same exercise, with the coach's weight and reps filled in")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -227,7 +244,7 @@ struct CameraHomeView: View {
 
     private func startCamera() {
         camera.onPhoto = { image in
-            capture = CapturedMedia(images: [image], isVideo: false, date: .now)
+            route(CapturedMedia(images: [image], isVideo: false, date: .now))
         }
         camera.onVideo = { url in
             isProcessing = true
@@ -235,10 +252,37 @@ struct CameraHomeView: View {
             Task { @MainActor in
                 let frames = await VideoFrames.extract(from: url)
                 isProcessing = false
-                if !frames.isEmpty { capture = CapturedMedia(images: frames, isVideo: true, date: date) }
+                if !frames.isEmpty { route(CapturedMedia(images: frames, isVideo: true, date: date)) }
             }
         }
         camera.start()
+    }
+
+    /// Sends a photo, clip or manual entry to the gym or food screen, by camera mode.
+    private func route(_ media: CapturedMedia) {
+        if mode == .food { mealCapture = media } else { capture = media }
+    }
+
+    /// GYM · FOOD, like the mode names under a camera's shutter.
+    private var modeSwitch: some View {
+        HStack(spacing: 4) {
+            ForEach(CameraMode.allCases) { option in
+                Button {
+                    withAnimation(.snappy) { mode = option }
+                } label: {
+                    Label(option.label, systemImage: option.symbol)
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .foregroundStyle(mode == option ? Color.brandInk : .white)
+                        .background(mode == option ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.clear), in: Capsule())
+                }
+                .accessibilityAddTraits(mode == option ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(.ultraThinMaterial, in: Capsule())
+        .sensoryFeedback(.selection, trigger: mode)
     }
 
     private func snap() {
@@ -332,5 +376,32 @@ struct CoachPill: View {
         .foregroundStyle(.white)
         .padding(12)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+    }
+}
+
+enum CameraMode: String, CaseIterable, Identifiable {
+    case gym, food
+    var id: String { rawValue }
+    var label: String { self == .gym ? "Gym" : "Food" }
+    var symbol: String { self == .gym ? "dumbbell.fill" : "fork.knife" }
+}
+
+/// "1,240 / 2,400 kcal today".
+struct CaloriePill: View {
+    let meals: [Meal]
+    let goal: Int
+
+    var body: some View {
+        let today = DayNutrition(meals.filter { Calendar.current.isDateInToday($0.date) })
+        HStack(spacing: 6) {
+            Image(systemName: "flame.fill").foregroundStyle(Color.carbs)
+            Text(goal > 0 ? "\(Int(today.kcal.rounded())) / \(goal) kcal" : "\(Int(today.kcal.rounded())) kcal today")
+                .monospacedDigit()
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial, in: Capsule())
     }
 }

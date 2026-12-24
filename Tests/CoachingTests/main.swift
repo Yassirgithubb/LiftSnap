@@ -117,10 +117,34 @@ check(MovementPattern.guess(name: "Overhead Triceps Extension") == .overheadTric
 let squat = MovementPattern.squat.credit.credits
 check((squat[.hamstrings] ?? 0) == 0 && (squat[.rectusFemoris] ?? 0) == 0 && squat[.quads] == 1, "squats don't credit hamstrings (Kubo 2019)")
 let bench = MovementPattern.flatPress.credit.credits
-check((bench[.tricepsLong] ?? 0) == 0 && bench[.tricepsOuter] == 0.5, "bench credits outer triceps only (Brandão 2020)")
-check(MuscleCredit.groupCredit(bench, .triceps) == 0.5 && MuscleCredit.groupCredit(bench, .legs) == 0, "group credit")
+check((bench[.tricepsLong] ?? 0) == 0 && bench[.tricepsOuter] == 0.51, "bench credits outer triceps at the measured 51 % (Brandão 2020)")
+check((bench[.frontDelts] ?? 0) == 0, "no growth study for delts from bench: 0")
+check(MuscleCredit.groupCredit(bench, .triceps) == 0.51 && MuscleCredit.groupCredit(bench, .legs) == 0, "group credit")
 check(MovementPattern.allCases.allSatisfy { p in p.credit.credits.values.contains(1) && MuscleCredit.groupCredit(p.credit.credits, p.group) == 1 },
       "every movement fully credits its own group")
+
+// Exercise list: unique names, every entry recognisable.
+check(Set(ExerciseCatalog.names.map { $0.lowercased() }).count == ExerciseCatalog.all.count, "catalog names are unique")
+check(ExerciseCatalog.find("lat pulldown")?.pattern == .pulldown, "catalog lookup ignores case")
+check(ExerciseCatalog.closest(to: "Chest Press")?.name == "Chest Press Machine", "old free-text names map to the list")
+
+// Recovery: legs 72 h, arms 48 h, +24 h after failure.
+check(MuscleRecovery.hours(for: .quads, toFailure: false) == 72 && MuscleRecovery.hours(for: .biceps, toFailure: false) == 48,
+      "recovery hours by muscle")
+check(MuscleRecovery.hours(for: .biceps, toFailure: true) == 72, "failure adds a day")
+let trained = Date(timeIntervalSince1970: 2_000_000)
+let rs = MuscleRecovery.status(for: .midChest, trainings: [(trained, false)])!
+check(rs.isRecovering(at: trained.addingTimeInterval(47 * 3600)) && !rs.isRecovering(at: trained.addingTimeInterval(49 * 3600)),
+      "chest clears after 48 h")
+
+// Nutrition.
+check(Nutrition.restingCalories(sex: .male, weightKg: 80, heightCm: 180, age: 30) == 1780, "Mifflin-St Jeor male")
+check(Nutrition.dailyCalories(sex: .male, weightKg: 80, heightCm: 180, age: 30, activity: .moderate, goal: .maintain) == 2760,
+      "maintenance calories")
+check(Nutrition.dailyProtein(weightKg: 80) == 128, "1.6 g/kg protein")
+let rice = FoodEstimate(name: "Rice", grams: 200, kcal: 260, protein: 5, carbs: 56, fat: 0.6)
+let bigger = rice.scaled(to: 300)
+check(abs(bigger.kcal - 390) < 0.001 && abs(bigger.carbs - 84) < 0.001, "portion change scales calories and macros")
 
 // "Finish session" splits sessions even inside the 2-hour window.
 let f0 = Date(timeIntervalSince1970: 1_000_000)

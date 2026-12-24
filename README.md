@@ -31,10 +31,18 @@ This is version 0.1, the foundation. More features come later.
   adjust with the − and + and save. No photo needed.
 - **Not sure which machine?** You get the likely options to pick from, plus "Something else".
 - **Plate-loaded machines**: weigh one side and the app doubles it for the total.
-- **Muscle parts, credited from research**: each movement (chest press, incline press, squat…)
-  counts 1 set for the parts it mainly grows, ½ where trials measured real growth, and 0 where
-  they found little (squats don't count for hamstrings, bench press doesn't count for the triceps
-  long head). See [docs/EVIDENCE.md](docs/EVIDENCE.md).
+- **Calorie tracker**: switch the camera to Food and snap your plate. Claude lists each food with
+  its portion, calories and protein/carbs/fat, and asks up to 3 quick questions when something it
+  can't see would change the total (cooking oil, sauce, a hidden portion). Adjust any portion and
+  everything follows. No photo? Describe the meal. Food has its own history with a daily ring
+  against your calorie and protein goals (Settings → Nutrition goals).
+- **Fixed exercise list**: manual entry and photo recognition both pick from about 80 exercises,
+  so the same exercise is never logged under two names.
+- **Muscle parts, credited from research**: each exercise counts 100 % for the parts it targets.
+  A helper muscle counts only the share of growth a study measured (flat bench: upper chest 51 %,
+  triceps 51 %) and 0 % where no study measured growth. See [docs/EVIDENCE.md](docs/EVIDENCE.md).
+- **Recovery**: a muscle part lights up on the body after you train it and clears once it has
+  recovered: 2 days for upper body, 3 for legs, glutes and lower back, plus 1 after sets to failure.
 - **Last time**: snap a machine you've used and you see every set from last time plus the weight
   to use today, one tap to fill it in.
 - **Drop sets**: in "Next set", switch to Drop set; it's prefilled about 22 % lighter and counts as

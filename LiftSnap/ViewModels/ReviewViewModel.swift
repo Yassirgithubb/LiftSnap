@@ -84,7 +84,14 @@ final class ReviewViewModel {
     var hasLowConfidence: Bool { isMachineLowConfidence || isWeightLowConfidence }
 
     var trimmedName: String { machineName.trimmingCharacters(in: .whitespacesAndNewlines) }
-    var canSave: Bool { phase != .analyzing && !trimmedName.isEmpty && weight >= 0 }
+    /// Names you've logged before, loaded when the screen opens.
+    var existingNames: [String] = []
+    /// Only exercises from the list (or ones you already have) can be saved: no duplicates.
+    var isListedName: Bool {
+        ExerciseCatalog.find(trimmedName) != nil
+            || existingNames.contains { $0.caseInsensitiveCompare(trimmedName) == .orderedSame }
+    }
+    var canSave: Bool { phase != .analyzing && isListedName && weight >= 0 }
 
     // MARK: Analysis
 
@@ -92,6 +99,7 @@ final class ReviewViewModel {
         guard force || phase == .idle else { return }
         let exercises = (try? context.fetch(FetchDescriptor<Exercise>())) ?? []
         let allSets = (try? context.fetch(FetchDescriptor<SetRecord>())) ?? []
+        existingNames = exercises.map(\.name)
         describeSession(allSets)
 
         guard let image else {
@@ -164,11 +172,14 @@ final class ReviewViewModel {
         } else if fromGymMemory {
             // The photo matched your own photos of this machine: keep your name for it.
             machineConfidence = min(machineConfidence, 0.69)
+        } else if let entry = ExerciseCatalog.find(result.machineName) {
+            applyCatalog(entry)
+            machineConfidence = result.machineConfidence
         } else {
-            machineName = result.machineName == "Unknown" ? "" : result.machineName
+            machineName = ""
             muscleGroup = result.muscleGroup
             pattern = result.movement
-            machineConfidence = result.machineConfidence
+            machineConfidence = 0
         }
         if let resultUnit = result.unit { unit = resultUnit }
 
@@ -239,21 +250,33 @@ final class ReviewViewModel {
 
     /// The user tapped one of the "Which one is it?" options.
     func pick(_ choice: Choice, context: ModelContext) {
+        select(choice.name, context: context)
+    }
+
+    /// Picks an exercise by name: one you've logged before, or one from the list.
+    func select(_ name: String, context: ModelContext) {
         let exercises = (try? context.fetch(FetchDescriptor<Exercise>())) ?? []
         let allSets = (try? context.fetch(FetchDescriptor<SetRecord>())) ?? []
-        if let known = Self.findExercise(named: choice.name, in: exercises) {
-            let keepWeight = weightConfidence >= Self.lowConfidenceThreshold ? (weight, twoSided) : nil
+        let keepWeight = (!media.isManual && weightConfidence >= Self.lowConfidenceThreshold) ? (weight, twoSided) : nil
+        if let known = Self.findExercise(named: name, in: exercises) {
             choose(known, allSets: allSets)
-            if let keepWeight { (weight, twoSided) = keepWeight }
-        } else {
-            machineName = choice.name
-            muscleGroup = choice.muscleGroup
-            pattern = MovementPattern.guess(name: choice.name)
-            plan = nil
-            lastTime = nil
+        } else if let entry = ExerciseCatalog.find(name) {
+            applyCatalog(entry)
         }
+        if let keepWeight { (weight, twoSided) = keepWeight }
         machineConfidence = 1
         choices = []
+    }
+
+    /// Fill in a list exercise you haven't logged yet.
+    func applyCatalog(_ entry: CatalogExercise) {
+        machineName = entry.name
+        muscleGroup = entry.group
+        pattern = entry.pattern
+        setTwoSided(entry.twoSided)
+        setupNotes = ""
+        plan = nil
+        lastTime = nil
     }
 
     /// Switching two-sided keeps the total the same.
@@ -273,7 +296,9 @@ final class ReviewViewModel {
             exercise = existing
             exercise.muscleGroup = muscleGroup
         } else {
-            exercise = Exercise(name: name, muscleGroup: muscleGroup, machineName: name)
+            let entry = ExerciseCatalog.find(name)
+            exercise = Exercise(name: entry?.name ?? name, muscleGroup: entry?.group ?? muscleGroup, machineName: name)
+            exercise.pattern = entry?.pattern
             context.insert(exercise)
         }
         if let chosen = effectivePattern { exercise.pattern = chosen }

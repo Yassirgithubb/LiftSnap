@@ -15,7 +15,18 @@ struct HistoryView: View {
     @Query(sort: \SetRecord.date, order: .reverse) private var sets: [SetRecord]
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
 
+    enum Area: String, CaseIterable, Identifiable {
+        case gym = "Gym"
+        case food = "Food"
+        var id: String { rawValue }
+    }
+
+    @State private var area: Area
     @State private var mode: Mode = .calendar
+
+    init(food: Bool = false) {
+        _area = State(initialValue: food ? .food : .gym)
+    }
     @State private var month = Date.now
     @State private var selectedDay = Calendar.current.startOfDay(for: .now)
     @State private var editing: SetRecord?
@@ -47,28 +58,41 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             List {
-                Picker("View", selection: $mode) {
-                    ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                VStack(spacing: 10) {
+                    Picker("History", selection: $area) {
+                        Label("Gym", systemImage: "dumbbell.fill").tag(Area.gym)
+                        Label("Food", systemImage: "fork.knife").tag(Area.food)
+                    }
+                    .pickerStyle(.segmented)
+                    if area == .gym {
+                        Picker("View", selection: $mode) {
+                            ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
                 }
-                .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
 
-                switch mode {
-                case .calendar: calendarContent
-                case .body:
-                    Section {
-                        BodyProgressView()
-                            .padding(.vertical, 8)
+                if area == .food {
+                    FoodHistoryContent(month: $month, selectedDay: $selectedDay)
+                } else {
+                    switch mode {
+                    case .calendar: calendarContent
+                    case .body:
+                        Section {
+                            BodyProgressView()
+                                .padding(.vertical, 8)
+                        }
+                    case .exercises: exercisesList
                     }
-                case .exercises: exercisesList
                 }
             }
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if mode == .calendar {
+                    if mode == .calendar || area == .food {
                         Button("Today") {
                             month = .now
                             selectedDay = Calendar.current.startOfDay(for: .now)

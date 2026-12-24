@@ -6,6 +6,8 @@ struct MonthCalendar: View {
     @Binding var selected: Date
     /// Start of day → number of sessions that day.
     let sessionsPerDay: [Date: Int]
+    /// What is counted, singular: "session" or "meal".
+    var noun = "session"
 
     private var calendar: Calendar { Calendar.current }
 
@@ -44,7 +46,7 @@ struct MonthCalendar: View {
                 VStack(spacing: 2) {
                     Text(monthStart, format: .dateTime.month(.wide).year())
                         .font(.headline)
-                    Text("\(sessionsThisMonth) session\(sessionsThisMonth == 1 ? "" : "s")")
+                    Text("\(sessionsThisMonth) \(noun)\(sessionsThisMonth == 1 ? "" : "s")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -113,7 +115,7 @@ struct MonthCalendar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(date, format: .dateTime.weekday(.wide).day().month(.wide))
-            + Text(count > 0 ? ", \(count) session\(count == 1 ? "" : "s")" : ""))
+            + Text(count > 0 ? ", \(count) \(noun)\(count == 1 ? "" : "s")" : ""))
     }
 
     private func shiftMonth(_ delta: Int) {

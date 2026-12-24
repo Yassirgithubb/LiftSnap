@@ -54,6 +54,24 @@ enum CoachAdapter {
         return result
     }
 
+    /// For each muscle part trained in the last few days: when it was trained and when it's ready
+    /// again (MuscleRecovery). Parts past their recovery time are left out.
+    static func recovering(_ sets: [SetRecord], now: Date = .now) -> [MuscleRegion: MuscleRecovery.Status] {
+        var trainings: [MuscleRegion: [(date: Date, toFailure: Bool)]] = [:]
+        for set in sets where set.date > now.addingTimeInterval(-5 * 24 * 3600) && set.date <= now {
+            for (region, credit) in set.exercise?.credits ?? [:] where credit > 0 {
+                trainings[region, default: []].append((set.date, set.rir == 0 || set.isDropSet))
+            }
+        }
+        var result: [MuscleRegion: MuscleRecovery.Status] = [:]
+        for (region, list) in trainings {
+            if let status = MuscleRecovery.status(for: region, trainings: list), status.isRecovering(at: now) {
+                result[region] = status
+            }
+        }
+        return result
+    }
+
     /// Your personal rep offset, learned across all exercises.
     static func personalBias(allSets: [SetRecord]) -> (bias: Double, samples: Int) {
         let byExercise = Dictionary(grouping: allSets.filter { $0.exercise != nil }) { $0.exercise!.persistentModelID }

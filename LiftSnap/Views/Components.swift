@@ -119,7 +119,7 @@ struct FlowLayout: Layout {
     }
 }
 
-/// "Counts for: Mid chest 1 · Upper chest ½ …": how one set of a movement is credited.
+/// "Mid chest 100 % · Upper chest 51 % …": how much one set of a movement counts for each part.
 struct CreditChips: View {
     let credits: [MuscleRegion: Double]
 
@@ -129,7 +129,7 @@ struct CreditChips: View {
         FlowLayout(spacing: 6) {
             ForEach(ordered) { region in
                 let full = (credits[region] ?? 0) >= 1
-                Text("\(region.displayName) \(full ? "1" : "½")")
+                Text("\(region.displayName) \(Int(((credits[region] ?? 0) * 100).rounded())) %")
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
