@@ -1,0 +1,58 @@
+name: Screenshots
+
+# Takes the README screenshots in the iPhone simulator, using Tests/Screenshots/DemoApp.swift
+# (real screens, sample data), and commits them to the branch that was pushed. Never runs on main.
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["Tests/Screenshots/**", ".github/workflows/screenshots.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot an iPhone and build the app with sample data
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          phones = [d for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone 16')]
+          phones.sort(key=lambda d: d['name'] != 'iPhone 16 Pro')
+          print(phones[0]['udid'])")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          cp Tests/Screenshots/DemoApp.swift LiftSnap/LiftSnapApp.swift
+          xcodebuild build -quiet -project LiftSnap.xcodeproj -scheme LiftSnap -sdk iphonesimulator \
+            -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+          git checkout LiftSnap/LiftSnapApp.swift
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Take the screenshots
+        run: |
+          APP=build/Build/Products/Debug-iphonesimulator/LiftSnap.app
+          ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          mkdir -p docs/images
+          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" "$ID" -demoScreen body; sleep 25
+          for s in body session nextset history exercise food research; do
+            xcrun simctl launch --terminate-running-process "$UDID" "$ID" -demoScreen $s
+            sleep 10
+            xcrun simctl io "$UDID" screenshot --type=png "docs/images/$s.png"
+            sips -Z 1400 "docs/images/$s.png" >/dev/null
+          done
+          # The body turns once every 18 s: catch the back as well.
+          xcrun simctl launch --terminate-running-process "$UDID" "$ID" -demoScreen body
+          for i in 1 2 3 4 5 6; do sleep 3; xcrun simctl io "$UDID" screenshot --type=png "docs/images/body-$i.png"; sips -Z 1400 "docs/images/body-$i.png" >/dev/null; done
+      - name: Commit them to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images
+          git commit -m "Update README screenshots" || exit 0
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
