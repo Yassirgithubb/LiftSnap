@@ -1,12 +1,61 @@
+<div align="center">
+
+<img src="LiftSnap/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="96" alt="LiftSnap app icon">
+
 # LiftSnap
 
-A gym set tracker for iPhone. After each set, take a photo of the machine: LiftSnap recognises the
-machine, the muscle group it trains and the weight selected on the stack, plates or display, and
-adds the set to your log. You confirm (or fix) the values and tap **Save**.
+**Snap the gym machine. LiftSnap logs the set and tells you what to lift next.**
 
-This is version 0.1, the foundation. More features come later.
+An iPhone app in SwiftUI that reads the machine and the weight from a photo, coaches your next set
+from published research, and shows which muscles are still recovering on a 3D body.
 
-## What's in it
+[![Build](https://github.com/Yassirgithubb/liftsnap/actions/workflows/build.yml/badge.svg)](https://github.com/Yassirgithubb/liftsnap/actions/workflows/build.yml)
+![iOS 17+](https://img.shields.io/badge/iOS-17%2B-black)
+![SwiftUI and SwiftData](https://img.shields.io/badge/SwiftUI-SwiftData-4AD3CC)
+
+</div>
+
+| Muscles still recovering | From the back | Coach after each set | Next set in one tap |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/images/body.png" width="200" alt="3D body from the front, trained muscles lit up, with sets per muscle"> | <img src="docs/images/body-back.png" width="200" alt="3D body from behind, back and legs lit up"> | <img src="docs/images/session.png" width="200" alt="Current session: go up to 60 kg, 6 to 15 reps, rest countdown"> | <img src="docs/images/nextset.png" width="200" alt="Next set form with the coach suggestion and a Use button"> |
+
+| Training history | One exercise | Calories and macros | The research |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/images/history.png" width="200" alt="Month calendar with the sessions of a day"> | <img src="docs/images/exercise.png" width="200" alt="Chest press: muscles each set counts for, personal best"> | <img src="docs/images/food.png" width="200" alt="Daily calorie ring with protein, carbs and fat"> | <img src="docs/images/research.png" width="200" alt="The studies the coach uses"> |
+
+<sub>Screenshots of the app running in the iPhone simulator, filled with made-up sample data.</sub>
+
+## How it works
+
+1. **Snap.** The app opens on the camera. Photograph the machine, or hold for a short clip.
+2. **Check.** Machine, weight and unit are filled in. Anything uncertain is orange, and a weight that
+   can't be read is left empty instead of guessed.
+3. **Lift.** The coach gives the next weight, reps and rest, with the reason and the studies one tap away.
+
+## Results
+
+What the coaching engine answers today, taken from its automated checks (goal: build muscle, 2.5 kg steps):
+
+| You just did | Reps you had left | LiftSnap says |
+|---|:---:|---|
+| 50 kg × 10 | 2 | Stay at 50 kg |
+| 50 kg × 15 | 4 | Go up to 55 kg |
+| 50 kg × 5 | 0 (failure) | Go down to 42.5 kg |
+| 50 kg × 15, third set | 4 | Plan met, start at 55 kg next time |
+
+- **All 59 coaching checks pass** in the
+  [latest build](https://github.com/Yassirgithubb/liftsnap/actions/workflows/build.yml). They cover weight
+  suggestions, plateaus, recovery times, muscle credit, sessions and calories.
+- **It adapts to you.** In the checks, a lifter who keeps getting 2 more reps than the average
+  curve predicts is recognised after 3 comparisons, and later weights are adjusted.
+- **23 muscle parts, 76 exercises.** Main targets count in full; helper muscles count only what a
+  study measured.
+- **The research is open.** [docs/EVIDENCE.md](docs/EVIDENCE.md) lists the studies, the limits, and where the app fills gaps
+  with practical choices.
+
+Photo recognition accuracy hasn't been measured yet, so there is no accuracy figure here.
+
+## Features
 
 - **Opens on the camera.** Tap the shutter to snap the machine, or hold it to record a short
   clip (up to 5 s) when the weight is hard to catch in one shot; a few frames from the clip are
@@ -27,8 +76,8 @@ This is version 0.1, the foundation. More features come later.
   evidence: see [docs/EVIDENCE.md](docs/EVIDENCE.md).
 - **History**: sessions, and per exercise every set with your best highlighted. Swipe to edit or
   delete.
-- **Next set** opens your next set of the same exercise with the coach's weight and reps filled in;
-  adjust with the − and + and save. No photo needed.
+- **Next set** opens your next set of the same exercise, filled in with what you just did; one tap
+  switches to the coach's weight. No photo needed.
 - **Not sure which machine?** You get the likely options to pick from, plus "Something else".
 - **Plate-loaded machines**: weigh one side and the app doubles it for the total.
 - **Calorie tracker**: switch the camera to Food and snap your plate. Claude lists each food with
@@ -36,7 +85,7 @@ This is version 0.1, the foundation. More features come later.
   can't see would change the total (cooking oil, sauce, a hidden portion). Adjust any portion and
   everything follows. No photo? Describe the meal. Food has its own history with a daily ring
   against your calorie and protein goals (Settings → Nutrition goals).
-- **Fixed exercise list**: manual entry and photo recognition both pick from about 80 exercises,
+- **Fixed exercise list**: manual entry and photo recognition both pick from 76 exercises,
   so the same exercise is never logged under two names.
 - **Muscle parts, credited from research**: each exercise counts 100 % for the parts it targets.
   A helper muscle counts only the share of growth a study measured (flat bench: upper chest 51 %,
@@ -101,7 +150,7 @@ Recognition uses the Claude API (vision). Photos are resized to 1024 px and JPEG
 
 7. **Add your API key.** In LiftSnap open **Settings**, paste your key, tap **Save key**.
 
-Done. Go to **Today → Snap a set**.
+Done. The app opens on the camera: snap a machine to log your first set.
 
 > **Free Apple ID limit:** apps installed this way stop opening after **7 days**. Plug the phone
 > in and press Run in Xcode again to renew it (your data is kept). A paid Apple Developer account
@@ -124,7 +173,7 @@ With a free Apple ID the app must be reinstalled every 7 days (your data is kept
 
 ### Try it in the Simulator
 
-Pick any iPhone simulator and press Run. The simulator has no camera, so **Snap a set** opens
+Pick any iPhone simulator and press Run. The simulator has no camera, so the shutter button opens
 the photo library instead: drag a photo of a gym machine onto the simulator window to add it.
 
 ## Tips for good recognition
@@ -138,18 +187,15 @@ the photo library instead: drag a photo of a gym machine onto the simulator wind
 
 ```
 LiftSnap/
-  LiftSnapApp.swift              App entry, SwiftData container
-  Models/                        Exercise, SetRecord (SwiftData), MuscleGroup, WeightUnit
-  Services/
-    MachineRecognitionService    Protocol + RecognitionResult + errors
-    ClaudeRecognitionService     Claude API call, strict JSON schema, safe parsing
-    KeychainService              API key storage
-    ImageProcessing              Resize to 1024 px, JPEG 0.7
-    AppSettings                  Model and unit preferences
-  ViewModels/ReviewViewModel     Analyse → prefill → save flow
-  Views/                         Home, Review, History, ExerciseHistory, EditSet, Settings, camera
-docs/PROMPTS.md                  The build prompts this version was made from
-project.yml                      Backup XcodeGen definition (only if the .xcodeproj won't open)
+  Camera/        Camera preview, zoom, shutter, frames from clips
+  Coaching/      Next-set coach, muscle credit, recovery, nutrition, exercise list (plain Swift)
+  Models/        Exercise, SetRecord, Meal (SwiftData)
+  Services/      Claude API calls, gym memory, Keychain, settings
+  ViewModels/    Review flows for sets and meals
+  Views/         Every screen, including the 3D body
+Tests/           Coaching checks, and the sample data for the screenshots
+tools/body/      Builds the 3D body from the CC0 MakeHuman mesh
+docs/            Research, build prompts, screenshots
 ```
 
 `MachineRecognitionService` is a protocol, so the recognition backend can be swapped later (for
