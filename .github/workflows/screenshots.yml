@@ -1,17 +1,17 @@
 name: Screenshots
 
 # Takes the README screenshots in the iPhone simulator, using Tests/Screenshots/DemoApp.swift
-# (real screens, sample data), and commits them to the branch that was pushed. Never runs on main.
+# (real screens, sample data), and commits them to the branch you run it on. Not for main:
+# start it from Actions → Screenshots → Run workflow, on another branch, and look at the result.
 on:
-  push:
-    branches: ["claude/**"]
-    paths: ["Tests/Screenshots/**", ".github/workflows/screenshots.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   screenshots:
+    if: github.ref_name != 'main'
     runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
@@ -45,9 +45,10 @@ jobs:
             xcrun simctl io "$UDID" screenshot --type=png "docs/images/$s.png"
             sips -Z 1400 "docs/images/$s.png" >/dev/null
           done
-          # The body turns once every 18 s: catch the back as well.
+          # The body turns once every 18 s: keep one frame from the front and one from the back.
           xcrun simctl launch --terminate-running-process "$UDID" "$ID" -demoScreen body
           for i in 1 2 3 4 5 6; do sleep 3; xcrun simctl io "$UDID" screenshot --type=png "docs/images/body-$i.png"; sips -Z 1400 "docs/images/body-$i.png" >/dev/null; done
+          cd docs/images && mv -f body-4.png body.png && mv -f body-2.png body-back.png && rm body-[1356].png
       - name: Commit them to this branch
         run: |
           git config user.name "github-actions[bot]"
