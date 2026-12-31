@@ -50,7 +50,8 @@ What the coaching engine answers today, taken from its automated checks (goal: b
   curve predicts is recognised after 3 comparisons, and later weights are adjusted.
 - **23 muscle parts, 76 exercises.** Main targets count in full; helper muscles count only what a
   study measured.
-- **Every rule has a source.** See [docs/EVIDENCE.md](docs/EVIDENCE.md) for the studies and their limits.
+- **The research is open.** [docs/EVIDENCE.md](docs/EVIDENCE.md) lists the studies, the limits, and where the app fills gaps
+  with practical choices.
 
 Photo recognition accuracy hasn't been measured yet, so there is no accuracy figure here.
 
